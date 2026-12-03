@@ -2539,8 +2539,12 @@ const TR_RX = [
 
 // ===== سجل التحديثات =====
 // لكل نقطة جمهور: all للجميع، admin للوحة التحكم، portal لبوابة الإدخال، أو صلاحية مثل dash.view
-const APP_VER='2.1';
+const APP_VER='2.2';
 const RELEASES=[
+ {v:'2.2', date:'2026-12-03', t:{ar:'اختيار الحالات حسب التصنيف الأساسي',en:'Picking cases by main category'},
+  items:[
+   {k:'fix',to:'imp.use',hl:1,ar:'«حدد أفضل… من التصنيفات» وفلتر التصنيفات يعتمدان الآن التصنيف الأساسي للحالة (الظاهر في الجدول) فقط، فلا تدخل حالة بسبب منتج جانبي ذُكر فيها.',en:'“Pick top… from categories” and the category filter now use only each case’s main category (the one shown in the table), so a case no longer gets in because of a side product it mentions.'}
+  ]},
  {v:'2.1', date:'2026-12-02', t:{ar:'استيراد أوضح وتحريك الصور على البوست',en:'Clearer import and moving images on the post'},
   items:[
    {k:'new',to:'all',hl:1,ar:'تحريك صور المنتجات على البوست مباشرة: اضغط على الصورة واسحبها لأي اتجاه، وكبّرها بعجلة الماوس أو بإصبعين، ودبل كليك يعيدها لمكانها.',en:'Move product images right on the post: click and drag in any direction, zoom with the mouse wheel or two fingers, and double-click to reset.'},
@@ -4306,6 +4310,8 @@ const hm_=t=>String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).pad
 function impCats(){ return (S.settings.importCats&&S.settings.importCats.length)?S.settings.importCats:IMPORT_CATS_DEFAULT; }
 // التصنيف الدقيق للحالة (تصبغات، حب شباب، ترطيب، تساقط شعر…) من نص الحالة وأصناف الفاتورة
 function impSubs(){ return (S.settings.importSubs&&S.settings.importSubs.length)?S.settings.importSubs:IMPORT_SUBCATS_DEFAULT; }
+// التصنيف الأساسي = تصنيف الحالة الدقيقة الأولى إن وُجدت، وإلا أول تصنيف
+function mainCat_(c){ const sb=subOf_(c)[0], p=sb?subParent_(sb):''; if(p&&impCats().some(x=>x.n===p)) return p; return (c.cats||[])[0]||''; }
 function subParent_(n){ const x=impSubs().find(s=>s.n===n); return x?x.p||'':''; }
 // تصنيف دقيق رئيسي (الأكثر ذكرًا لكلماته) + ثانٍ إن وُجد — بحد أقصى اثنين
 function subOf_(c){ if(Array.isArray(c.sub)) return c.sub;
@@ -4360,7 +4366,7 @@ function impDupTitle_(c){ return 'رقم الفاتورة مكرر مع:\n'+c.du
 function impFiltered(){
   const I=impState(), oldKeys=new Set((S.inboxKeys||[])), W=impWords_();
   const lk=impLocked_(); if(lk.size) [...I.sel].forEach(k=>{ if(lk.has(k)) I.sel.delete(k); });
-  const L0=I.cases.filter(c=>(!I.f.selOnly||I.sel.has(c.key))&&(!W.length||impSearchHit_(c,W))&&(!I.f.groups.size||I.f.groups.has(c.group))&&(!I.f.cats.size||c.cats.some(x=>I.f.cats.has(x))||(I.f.cats.has('__none')&&!c.cats.length))&&(!I.f.inv||c.invoices.length||c.aiFiles.length)&&(!I.f.newOnly||c.isNew)&&(!I.f.att.size||impAttKinds(c).some(k=>I.f.att.has(k)))&&(!I.f.tier.size||I.f.tier.has('L'+(c.lvl||0))||I.f.tier.has(String(c.tier)))&&(!I.f.sub||!I.f.sub.size||subOf_(c).some(x=>I.f.sub.has(x)))).sort(impCmp_());
+  const L0=I.cases.filter(c=>(!I.f.selOnly||I.sel.has(c.key))&&(!W.length||impSearchHit_(c,W))&&(!I.f.groups.size||I.f.groups.has(c.group))&&(!I.f.cats.size||(mainCat_(c)&&I.f.cats.has(mainCat_(c)))||(I.f.cats.has('__none')&&!mainCat_(c)))&&(!I.f.inv||c.invoices.length||c.aiFiles.length)&&(!I.f.newOnly||c.isNew)&&(!I.f.att.size||impAttKinds(c).some(k=>I.f.att.has(k)))&&(!I.f.tier.size||I.f.tier.has('L'+(c.lvl||0))||I.f.tier.has(String(c.tier)))&&(!I.f.sub||!I.f.sub.size||subOf_(c).some(x=>I.f.sub.has(x)))).sort(impCmp_());
   if(I.selFirst) return L0.filter(c=>I.sel.has(c.key)).concat(L0.filter(c=>!I.sel.has(c.key)));
   return L0;
 }
@@ -4401,7 +4407,7 @@ function updateImport(){
     ((I.dropped||[]).length&&!I.busy?'<details style="margin-top:8px"><summary class="note" style="cursor:pointer">عرض الرسائل المستبعدة ('+I.dropped.length+'): ردود ومدح وتعليقات بدون مرفق</summary><div class="tw" style="margin-top:6px;max-height:320px;overflow:auto"><table><thead><tr><th>المجموعة</th><th>التاريخ</th><th>المرسل</th><th>السبب</th><th>النص</th></tr></thead><tbody>'+I.dropped.slice().sort((a,b)=>b.t-a.t).map(d=>'<tr><td>'+esc(d.g)+'</td><td class="mono" style="white-space:nowrap">'+ymd_(d.t)+' '+hm_(d.t)+'</td><td>'+esc(d.sender)+'</td><td>'+esc(d.why)+'</td><td style="font-size:12.5px">'+esc(String(d.text||'').slice(0,160))+'</td></tr>').join('')+'</tbody></table></div></details>':''):'');
   const s2=$('#impStep2'), s3=$('#impStep3'); s2.hidden=s3.hidden=!I.cases.length; if(!I.cases.length) return;
   I.f.sub=I.f.sub||new Set();
-  const cats=impCats(), cnt={}; let none=0; I.cases.forEach(c=>{ c.cats.forEach(x=>{cnt[x]=(cnt[x]||0)+1;}); if(!c.cats.length) none++; });
+  const cats=impCats(), cnt={}; let none=0; I.cases.forEach(c=>{ const m=mainCat_(c); if(m) cnt[m]=(cnt[m]||0)+1; else none++; });
   const gcnt={}; I.cases.forEach(c=>{ gcnt[c.group]=(gcnt[c.group]||0)+1; });
   const chip=(attr,val,label,n,on)=>'<label class="chip'+(on?' on':'')+'"><input type="checkbox" '+attr+'="'+esc(val)+'"'+(on?' checked':'')+'>'+esc(label)+' <b>'+n+'</b></label>';
   $('#impFilters').innerHTML=impStatsHtml_()+'<div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap"><b style="font-size:13px">بحث:</b><input type="search" id="impQ" value="'+esc(I.f.q||'')+'" placeholder="اسم، صيدلي، مشرف، فرع، رقم فاتورة، كلمة من النص أو صنف…" style="flex:1;min-width:240px;max-width:560px">'+(I.f.q?'<button class="btn" id="btnImpQX" type="button" aria-label="مسح البحث">✕</button>':'')+'<span class="note" id="impQN" style="margin:0"></span></div>'+
@@ -4915,7 +4921,7 @@ function impSelDist(){ const I=impState(); const S_=I.cases.filter(c=>I.sel.has(
   const d={}; S_.forEach(c=>{ d[c.group||'—']=(d[c.group||'—']||0)+1; });
   return ' <span class="pill p-ok" style="margin-inline-start:8px">المحدد '+S_.length+' حالة: '+Object.keys(d).sort().map(g=>esc(g)+' '+d[g]).join('، ')+'</span>'+((I.topCats&&I.topCats.size)?' <span class="pill p-na">'+[...I.topCats].map(k=>esc(k==='__none'?'غير مصنّف':k)+' '+S_.filter(c=>k==='__none'?!c.cats.length:c.cats.includes(k)).length).join('، ')+'</span>':''); }
 function impTopCatsUI(cats){ const I=impState(); I.topCats=I.topCats||new Set(); const n=I.topCats.size;
-  const cnt=k=>I.cases.filter(c=>k==='__none'?!c.cats.length:c.cats.includes(k)).length;
+  const cnt=k=>I.cases.filter(c=>k==='__none'?!mainCat_(c):mainCat_(c)===k).length;
   return ' <details class="topcats" style="display:inline-block;vertical-align:middle;position:relative"'+(I.topCatsOpen?' open':'')+'><summary class="btn" style="list-style:none;cursor:pointer">من التصنيفات: '+(n?'<b>'+n+'</b> مختار':'الكل')+' ▾</summary>'+
     '<div class="panel" style="position:absolute;z-index:20;top:110%;inset-inline-start:0;min-width:260px;max-height:320px;overflow:auto;padding:8px;box-shadow:0 6px 20px rgba(0,0,0,.15)">'+
     cats.map(c=>c.n).concat(['__none']).map(k=>'<label style="display:flex;gap:6px;align-items:center;padding:3px 2px;font-size:13px"><input type="checkbox" data-imptopcat="'+esc(k)+'"'+(I.topCats.has(k)?' checked':'')+'>'+esc(k==='__none'?'غير مصنّف':k)+' <span class="note" style="margin:0">('+cnt(k)+')</span></label>').join('')+
@@ -4958,9 +4964,9 @@ function impTop(){
   const tc=[...(I.topCats||[])]; let L=[];
   const mode=impBalMode();
   if(!tc.length) L=impPick_(cand,n,mode);
-  else if(mode!=='equal') L=impPick_(cand.filter(c=>tc.some(k=>k==='__none'?!c.cats.length:c.cats.includes(k))),n,mode);
+  else if(mode!=='equal') L=impPick_(cand.filter(c=>tc.some(k=>k==='__none'?!mainCat_(c):mainCat_(c)===k)),n,mode);
   else{ // بالتناوب على التصنيفات المختارة، وكل تصنيف موزّع بالتناوب على المجموعات؛ الحالة تُختار مرة واحدة
-    const lists=tc.map(k=>impBalanced_(cand.filter(c=>k==='__none'?!c.cats.length:c.cats.includes(k)))); const used=new Set();
+    const lists=tc.map(k=>impBalanced_(cand.filter(c=>k==='__none'?!mainCat_(c):mainCat_(c)===k))); const used=new Set();
     while(L.length<n&&lists.some(x=>x.length)){ for(const x of lists){ if(L.length>=n) break; while(x.length&&used.has(x[0].key)) x.shift(); if(x.length){ const c=x.shift(); used.add(c.key); L.push(c); } } } }
   I.plat=L.map(c=>c.key);
   I.sel=new Set(L.map(c=>c.key)); if(L.length<n) toast('المتاح '+L.length+' حالة فقط بهذه الاختيارات.'+(skipped?' (تُخطّيت '+skipped+' حالة رقم فاتورتها مكرر)':'')); else if(skipped) toast('تُخطّيت '+skipped+' حالة رقم فاتورتها مكرر، واختيرت الأعلى ترشيحًا منها.'); updateImport();
