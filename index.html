@@ -2657,6 +2657,14 @@ document.addEventListener('keydown',e=>{ if(S.view!=='post'||S.postSel==null||!c
   const st=e.shiftKey?20:4, M={ArrowLeft:[-st,0],ArrowRight:[st,0],ArrowUp:[0,st],ArrowDown:[0,-st]}[e.key]; if(e.key==='Escape'){ S.postSel=null; return psbPlace_(); } if(!M) return; e.preventDefault();
   const pi=S.postSel; psbSet_(pi,o=>{ o.dx+=M[0]; o.dy+=M[1]; }); clearTimeout(window.__psbKT); window.__psbKT=setTimeout(()=>psbSet_(pi,()=>{},true),500); });
 window.addEventListener('resize',()=>{ try{ psbPlace_(); }catch(e){} });
+
+async function sessDel_(m){ const I=impState(); if(I.busy) return; const x=(S.sessList||[]).find(o=>o.month===m)||{};
+  if(!confirm('حذف جلسة '+monthLabel(m)+' ('+(x.n||0)+' حالة) نهائيًا؟\n\nتُحذف من الخادم ومن هذا الجهاز ولن تعود. الحالات المعتمدة والوارد والمسودات وتحليل الواتساب لا تتأثر. ويمكنك لاحقًا استخراج الشهر من جديد.')) return;
+  try{ await call('sessDel',{month:m}); }catch(e){ return toast(e.message||'تعذر الحذف.',true); }
+  const cur=I.sessMonth||''; if(cur===m){ try{ await impSess.clear(); }catch(e){} S.sessNoRemote=true; S.imp=null; }
+  try{ S.sessList=await call('sessList',{}); }catch(e){ S.sessList=(S.sessList||[]).filter(o=>o.month!==m); }
+  mountImport(); toast('✔ حُذفت جلسة '+monthLabel(m)+'.'); }
+document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('[data-sessdel]'); if(!b) return; e.preventDefault(); sessDel_(b.dataset.sessdel); });
 function trStr(s){
   if(!s||typeof s!=='string'||!isEn()) return s;
   const trimmed=s.trim();
@@ -3753,10 +3761,17 @@ const ACTIONS={
   sessPut:(u,p)=>withLock_(async()=>{ const m=String(p.month||''); if(!/^\d{4}-\d{2}$/.test(m)) throw err('شهر غير صالح.');
     const parts=(Array.isArray(p.parts)?p.parts:[]).slice(0,80); if(!parts.length) throw err('جلسة فارغة.'); parts.forEach(x=>{ if(typeof x!=='string'||x.length>400000) throw err('جزء جلسة غير صالح.'); });
     Store.clearHeavy('calib','sess:'); const mk='sess:'+m+':meta'; const old=(await Store.getMany('calib',[mk,'sess:index']))||{}; const om=old[mk], ix=old['sess:index']||{id:'sess:index',months:[]};
+    const delAt=(ix.deleted||{})[m]; if(delAt&&(Number(p.savedAt)||0)<=delAt) return {ok:true,ignored:true};
+    if(delAt){ ix.deleted=Object.assign({},ix.deleted); delete ix.deleted[m]; ix._dirty=1; }
     const meta={id:mk,month:m,parts:parts.length,savedAt:Number(p.savedAt)||Date.now(),by:String(u.name||'').slice(0,60),from:String(p.from||'').slice(0,10),to:String(p.to||'').slice(0,10),n:Math.round(Number(p.n)||0)};
-    await Store.tx(async()=>{ for(let i=0;i<parts.length;i++) await Store.put('calib','sess:'+m+':'+i,{id:'sess:'+m+':'+i,s:parts[i]}); for(let i=parts.length;i<((om&&om.parts)||0);i++) await Store.put('calib','sess:'+m+':'+i,{id:'sess:'+m+':'+i,s:''}); await Store.put('calib',mk,meta); if(!(ix.months||[]).includes(m)){ ix.months=(ix.months||[]).concat(m).sort().slice(-24); await Store.put('calib','sess:index',ix); } });
+    await Store.tx(async()=>{ for(let i=0;i<parts.length;i++) await Store.put('calib','sess:'+m+':'+i,{id:'sess:'+m+':'+i,s:parts[i]}); for(let i=parts.length;i<((om&&om.parts)||0);i++) await Store.put('calib','sess:'+m+':'+i,{id:'sess:'+m+':'+i,s:''}); await Store.put('calib',mk,meta); if(!(ix.months||[]).includes(m)||ix._dirty){ delete ix._dirty; if(!(ix.months||[]).includes(m)) ix.months=(ix.months||[]).concat(m).sort().slice(-24); await Store.put('calib','sess:index',ix); } });
     return {ok:true,meta}; }),
-  sessUi:(u,p)=>{ const m=String(p.month||''); if(!/^\d{4}-\d{2}$/.test(m)) throw err('شهر غير صالح.'); const ui=p.ui&&typeof p.ui==='object'?p.ui:{}; const js=JSON.stringify(ui); if(js.length>300000) throw err('كبير.');
+  sessDel:(u,p)=>{ needAdmin_(u); return withLock_(async()=>{ const m=String(p.month||''); if(!/^\d{4}-\d{2}$/.test(m)) throw err('شهر غير صالح.');
+    Store.clearHeavy('calib','sess:'); const mk='sess:'+m+':meta'; const old=(await Store.getMany('calib',[mk,'sess:index']))||{}; const om=old[mk]||{}, ix=old['sess:index']||{id:'sess:index',months:[]};
+    const t=Date.now(); ix.months=(ix.months||[]).filter(x=>x!==m); ix.deleted=Object.assign({},ix.deleted||{},{[m]:t});
+    await Store.tx(async()=>{ for(let i=0;i<(om.parts||0);i++) await Store.put('calib','sess:'+m+':'+i,{id:'sess:'+m+':'+i,s:''}); await Store.put('calib',mk,{id:mk,month:m,deleted:true,delAt:t,parts:0,n:0}); await Store.put('calib','sess:'+m+':ui',{id:'sess:'+m+':ui',ui:{},at:t}); await Store.put('calib','sess:index',ix); });
+    await audit_(u,'','import','حذف جلسة الاستخراج المحفوظة: '+m+' ('+(om.n||0)+' حالة)'); return {ok:true}; }); },
+  sessUi:async(u,p)=>{ const m=String(p.month||''); if(!/^\d{4}-\d{2}$/.test(m)) throw err('شهر غير صالح.'); { const mm=((await Store.getMany('calib',['sess:'+m+':meta']))||{})['sess:'+m+':meta']; if(mm&&mm.deleted) return {ok:true,ignored:true}; } const ui=p.ui&&typeof p.ui==='object'?p.ui:{}; const js=JSON.stringify(ui); if(js.length>300000) throw err('كبير.');
     return Store.put('calib','sess:'+m+':ui',{id:'sess:'+m+':ui',ui,at:Date.now(),by:String(u.name||'').slice(0,60)}).then(()=>({ok:true})); },
   sessList: async(u)=>{ Store.clearHeavy('calib','sess:'); const ix=((await Store.getMany('calib',['sess:index']))||{})['sess:index']; const ids=((ix&&ix.months)||[]).map(m=>'sess:'+m+':meta'); if(!ids.length) return [];
     const g=await Store.getMany('calib',ids); return ids.map(i=>g[i]).filter(x=>x&&x.parts); },
@@ -4342,7 +4357,7 @@ function sessBoxRender_(){ const box=$('#sessBox'); if(!box) return; const I=imp
   const dt=x=>{ try{ const d=new Date(x); return ymd_(d).slice(5).replace('-','/')+' '+hm_(d); }catch(e){ return ''; } };
   box.innerHTML='<details class="panel sec" id="sessDet" style="margin:0 0 12px"'+(wasOpen?' open':'')+'><summary style="cursor:pointer;font-weight:700">🗂 جلسات الاستخراج المحفوظة <span class="note" style="margin:0;font-weight:400">('+(cur?'المفتوحة: <b>'+esc(monthLabel(cur))+'</b> · '+I.cases.length+' حالة':'لا توجد جلسة مفتوحة')+' · '+L.length+' شهر محفوظ)</span></summary>'+
     '<div class="tw" style="margin-top:10px"><table><thead><tr><th>الشهر</th><th>الحالات</th><th>الفترة</th><th>آخر حفظ</th><th></th></tr></thead><tbody>'+
-    (L.map(x=>{ const on=x.month===cur; return '<tr'+(on?' style="background:var(--brand-soft,#e5f0fb)"':'')+'><td><b>'+esc(monthLabel(x.month))+'</b></td><td class="num">'+(x.n||0)+'</td><td class="mono" style="white-space:nowrap">'+esc((x.from||'').slice(5)+(x.to?' → '+x.to.slice(5):''))+'</td><td>'+esc(dt(x.savedAt))+(x.by?' · '+esc(x.by):'')+'</td><td>'+(on?'<span class="pill p-ok">✓ مفتوحة</span>':'<button class="btn" type="button" data-sessopen="'+esc(x.month)+'" style="min-height:30px;padding:2px 12px">فتح</button>')+'</td></tr>'; }).join('')||'<tr><td colspan="5" class="note">لم تُحفظ أي جلسة على الخادم بعد.</td></tr>')+
+    (L.map(x=>{ const on=x.month===cur; return '<tr'+(on?' style="background:var(--brand-soft,#e5f0fb)"':'')+'><td><b>'+esc(monthLabel(x.month))+'</b></td><td class="num">'+(x.n||0)+'</td><td class="mono" style="white-space:nowrap">'+esc((x.from||'').slice(5)+(x.to?' → '+x.to.slice(5):''))+'</td><td>'+esc(dt(x.savedAt))+(x.by?' · '+esc(x.by):'')+'</td><td>'+(on?'<span class="pill p-ok">✓ مفتوحة</span>':'<button class="btn" type="button" data-sessopen="'+esc(x.month)+'" style="min-height:30px;padding:2px 12px">فتح</button>')+(isAdminRole()?' <button class="btn bad" type="button" data-sessdel="'+esc(x.month)+'" style="min-height:30px;padding:2px 12px">حذف</button>':'')+'</td></tr>'; }).join('')||'<tr><td colspan="5" class="note">لم تُحفظ أي جلسة على الخادم بعد.</td></tr>')+
     '</tbody></table></div><div class="actions" style="margin-top:8px"><button class="btn" type="button" id="btnSessNew">＋ شهر جديد</button><span class="note" style="margin:0">الاستخراج لشهر مختلف عن المفتوح يبدأ جدولًا جديدًا تلقائيًا، والجلسة المفتوحة تبقى محفوظة كما هي.</span></div></details>'; }
 async function sessOpen_(m){ const I=impState(); if(I.busy) return; toast('جارٍ فتح جلسة '+monthLabel(m)+'…'); try{ await impSess.flush(); }catch(e){}
   impSess.setWant(m); S.sessNoRemote=false; await impSess.clear(); S.imp=null; const ok=await impSess.load().catch(()=>false); mountImport(); if(!ok) toast('تعذر فتح جلسة '+monthLabel(m)+'.',true); else toast('✔ فُتحت جلسة '+monthLabel(m)+'.'); }
