@@ -1540,6 +1540,18 @@ const TR_EXACT = {
   "تصغير": "Decrease",
   "تكبير": "Increase",
   "مقاسات البوست": "Poster Scaling",
+  "النسخ الاحتياطية": "Backups",
+  "✅ النسخ الشهري التلقائي مفعّل": "✅ Automatic monthly backup is on",
+  "تفعيل النسخ الشهري": "Enable monthly backup",
+  "💾 نسخة احتياطية الآن": "💾 Back up now",
+  "جارٍ النسخ…": "Backing up…",
+  "📁 فتح مجلد النسخ على Drive": "📁 Open backups folder on Drive",
+  "شهرية": "Monthly",
+  "يدوية": "Manual",
+  "النسخة": "Backup",
+  "لا توجد نسخ بعد.": "No backups yet.",
+  "جارٍ تحميل النسخ…": "Loading backups…",
+  "إعادة المحاولة": "Retry",
   "تحليل المجموعات": "Groups Analysis",
   "مقارنة الأشهر": "Monthly Comparison",
   "ملخصات الشهور": "Monthly Summaries",
@@ -3143,6 +3155,41 @@ document.addEventListener('dragend',()=>document.querySelectorAll('.mon-pp').for
 document.addEventListener('dragover',e=>{ const p=e.target.closest&&e.target.closest('.mon-pp[data-drop]'); if(!p) return; e.preventDefault(); document.querySelectorAll('.mon-pp.dzon').forEach(x=>x.classList.remove('dzon')); p.classList.add('dzon'); });
 document.addEventListener('drop',async e=>{ const p=e.target.closest&&e.target.closest('.mon-pp[data-drop]'); if(!p) return; e.preventDefault(); const k=e.dataTransfer.getData('text/plain'); const o=monItemByK_(k); const U=monUsers_(); const to=p.dataset.drop; if(!o||o.who===to) return;
   if(!confirm('نقل «'+String(o.title||'').slice(0,50)+'» من '+(o.wn||'')+' إلى '+((U[to]||{}).name||'')+'؟')) return; try{ if(o.fk) await call('draftAssign',{fk:o.fk,to}); else if(o.notStarted) await call('inboxMove',{id:o.inboxId,to}); toast('✔ نُقلت.'); await load(); await monLoad_(true); monRender_(true); }catch(er){ toast(er.message||'تعذر النقل.',true); } });
+
+/* ---------- v33: النسخ الاحتياطية (Google Drive ▸ USE Backups) ---------- */
+function bkDate_(ms){ const d=new Date(ms); return isNaN(d)?'—':ymd_(d)+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
+function bkRender_(){ const box=$('#bkBox'); if(!box) return;
+  if(!BACKEND_URL){ box.innerHTML='<p class="note" style="margin:0">النسخ الاحتياطي يعمل بعد ربط المنصة بالخادم (Google Sheet).</p>'; return; }
+  if(!S.bk){ if(!S.bkLoading){ S.bkLoading=true; bk('bkList',{},2).then(r=>{ S.bk=r||{items:[]}; }).catch(e=>{ S.bk={err:String(e&&e.message||e)}; }).then(()=>{ S.bkLoading=false; bkRender_(); }); }
+    if(!box.innerHTML) box.innerHTML='<p class="note" style="margin:0">جارٍ تحميل النسخ…</p>'; return; }
+  const B=S.bk;
+  if(B.err){ box.innerHTML=/unknown op/i.test(B.err)?'<p class="note" style="margin:0;color:var(--warn)">⚠️ حدّث ملف Code.gs على Apps Script (النسخة الجديدة فيها النسخ الاحتياطي) وانشره كنسخة جديدة، ثم شغّل الدالة authorizeBackup مرة واحدة للموافقة على صلاحية Drive.</p>'
+      :'<p class="note" style="margin:0;color:var(--bad)">تعذّر تحميل النسخ: '+esc(B.err)+'</p><p class="note">إذا ظهرت رسالة صلاحيات: افتح Apps Script وشغّل الدالة authorizeBackup مرة واحدة ووافق.</p><button class="btn" data-bk="retry" type="button">إعادة المحاولة</button>'; return; }
+  const L=B.items||[], last=L[0];
+  const kindL=k=>k==='m'?'<span class="pill p-ok">شهرية</span>':'<span class="pill p-na">يدوية</span>';
+  box.innerHTML='<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 12px">'+
+    (B.on?'<span class="pill p-ok">✅ النسخ الشهري التلقائي مفعّل</span><span class="note" style="margin:0">أول كل شهر، الساعة 3 فجرًا'+(last?' · آخر نسخة: '+bkDate_(last.at):'')+'</span>'
+         :'<button class="btn cta" data-bk="setup" type="button">تفعيل النسخ الشهري</button><span class="note" style="margin:0">'+(last?'آخر نسخة: '+bkDate_(last.at):'لا توجد نسخ بعد.')+'</span>')+
+    '<span style="flex:1"></span><button class="btn primary" data-bk="now" type="button"'+(S.bkBusy?' disabled':'')+'>'+(S.bkBusy?'جارٍ النسخ…':'💾 نسخة احتياطية الآن')+'</button>'+
+    (B.folder?'<a class="btn" href="'+esc(B.folder)+'" target="_blank" rel="noopener">📁 فتح مجلد النسخ على Drive</a>':'')+'</div>'+
+    (L.length?'<div class="tw"><table><thead><tr><th>النسخة</th><th>التاريخ</th><th>النوع</th><th></th></tr></thead><tbody>'+
+      L.map(x=>'<tr><td>'+esc(x.name)+'</td><td class="mono">'+bkDate_(x.at)+'</td><td>'+kindL(x.kind)+'</td><td><a class="btn" href="'+esc(x.url)+'" target="_blank" rel="noopener">فتح</a></td></tr>').join('')+'</tbody></table></div>'
+      :'<div class="empty" style="padding:12px">لا توجد نسخ احتياطية بعد. اضغط «نسخة احتياطية الآن» لأول نسخة.</div>')+
+    '<p class="note" style="margin:10px 0 0">النسخة ملف Google Sheet كامل في مجلد «USE Backups» على Drive تبعك. يُحتفظ بآخر 12 نسخة شهرية وآخر 5 نسخ يدوية، والأقدم يُحذف تلقائيًا. للاسترجاع: افتح النسخة ولا تعدّل عليها، وتواصل لإرجاعها.</p>';
+}
+async function bkAct_(a){
+  if(a==='retry'){ S.bk=null; return bkRender_(); }
+  if(S.bkBusy) return;
+  if(a==='now'){ S.bkBusy=true; bkRender_();
+    try{ await bk('bkNow',{by:S.me.name||''},1); toast('✔ تم أخذ نسخة احتياطية في Drive ▸ USE Backups.'); }
+    catch(e){ toast(String(e&&e.message||e),true); }
+    S.bkBusy=false; S.bk=null; return bkRender_(); }
+  if(a==='setup'){ S.bkBusy=true; bkRender_();
+    try{ const r=await bk('bkSetup',{},1); S.bk=r; toast('✔ فُعّل النسخ الشهري التلقائي: أول كل شهر الساعة 3 فجرًا.'); }
+    catch(e){ toast(String(e&&e.message||e),true); S.bk=null; }
+    S.bkBusy=false; return bkRender_(); }
+}
+document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('[data-bk]'); if(!b) return; e.preventDefault(); bkAct_(b.dataset.bk); });
 function trStr(s){
   if(!s||typeof s!=='string'||!isEn()) return s;
   const trimmed=s.trim();
@@ -7728,9 +7775,9 @@ function mountRules(){
 function mountUsers(){ $('#main').innerHTML=usersHtml(); }
 function hasSet_(){ return isAdminRole()||canDo('set.cats')||canDo('set.hc')||canDo('cases.delete'); }
 function setBar_(){ const m=$('#main'); if(!m||m.querySelector('#setTabs')) return; const H=hasSet_(); m.insertAdjacentHTML('afterbegin','<div id="setTabs" class="actions" style="margin:0 0 14px;gap:8px">'+(H?'<button type="button" class="chip'+(S.view!=='badges'?' on':'')+'" data-tab="log">الإعدادات</button>':'')+'<button type="button" class="chip'+(S.view==='badges'?' on':'')+'" data-tab="badges">الشارات</button></div>'); }
-function mountLog(){ if(!hasSet_()){ S.view='badges'; renderShell(); return mountBadges(); } mountLog0_(); setBar_(); }
+function mountLog(){ S.bk=null; if(!hasSet_()){ S.view='badges'; renderShell(); return mountBadges(); } mountLog0_(); setBar_(); }
 function mountLog0_(){ const A=isAdminRole(), sec=(ok,h)=>ok?h:'<div hidden>'+h+'</div>';
-  $('#main').innerHTML=(A?usersHtml():'<div hidden><div id="codeBox"></div><table><tbody id="uB"></tbody></table></div>')+sec(A,'<h2 class="sh">الذكاء الاصطناعي</h2><div class="panel sec" id="aiBox"></div><h2 class="sh">الهوية والألوان</h2><div class="panel sec" id="brandBox"></div><h2 class="sh">إعدادات الضبط</h2><div class="panel" id="setBox"></div><p class="note" id="setNote"></p>')+
+  $('#main').innerHTML=(A?usersHtml():'<div hidden><div id="codeBox"></div><table><tbody id="uB"></tbody></table></div>')+sec(A,'<h2 class="sh">النسخ الاحتياطية</h2><div class="panel sec" id="bkBox"></div><h2 class="sh">الذكاء الاصطناعي</h2><div class="panel sec" id="aiBox"></div><h2 class="sh">الهوية والألوان</h2><div class="panel sec" id="brandBox"></div><h2 class="sh">إعدادات الضبط</h2><div class="panel" id="setBox"></div><p class="note" id="setNote"></p>')+
    sec(canDo('set.hc'),'<h2 class="sh">قائمة الموظفين (مرجع تحليل الواتساب)</h2><div class="panel sec" id="hcBox"></div>')+
    sec(canDo('set.cats'),fold_('ic','tag','تصنيفات استيراد الواتساب','<div class="panel sec" id="icBox"></div>')+fold_('isub','target','التصنيفات الدقيقة (مشكلة العميل)','<div class="panel sec" id="isubBox"></div>')+fold_('roles','layers','أدوار الروتين (لتحديد «الحل المتكامل» من الفاتورة)','<div class="panel sec" id="rolesBox"></div>')+'<h2 class="sh">محور الشهر</h2><div class="panel sec" id="themeBox"></div>')+
    sec(canDo('set.hc'),fold_('plib','image','مكتبة صور المنتجات','<div class="panel sec" id="plibBox"></div>'))+sec(canDo('set.cats'),fold_('sc','flag','إشارات ترشيح الحالات','<div class="panel sec" id="scBox"></div>'))+
@@ -7743,7 +7790,7 @@ function updateDeleted(){
     L.map(x=>'<tr><td class="mono">'+esc(x.id)+'</td><td>'+esc(x.pharmacist||'—')+' / '+esc(x.branch||'—')+'</td><td>'+esc(x.reviewerName||'—')+'</td><td>'+esc(x.deletedBy)+'</td><td class="mono">'+esc(String(x.deletedAt).slice(0,10))+'</td><td>'+esc(x.deleteReason)+'</td><td><button class="btn" data-restore="'+esc(x.id)+'">استرجاع</button></td></tr>').join('')+'</tbody></table></div>';
 }
 function updateLog(){
-  updateDeleted(); updateIc(); updateIsub(); updateRoles(); updateTheme(); S.plib=null; updatePlib(); updateHc(); updateSc();
+  bkRender_(); updateDeleted(); updateIc(); updateIsub(); updateRoles(); updateTheme(); S.plib=null; updatePlib(); updateHc(); updateSc();
   const ab=$('#aiBox');
   if(ab){
     const srcAr={backend:'متصل بـ Claude عبر الخادم',claude:'متصل بـ Claude (داخل Claude)',endpoint:'متصل عبر خادم القسم التقني',none:'غير متصل في هذه النسخة'}[S.settings.aiSource||'none'];
