@@ -3064,7 +3064,7 @@ function monContent_(d){ if(!d) return '<p class="note">لا يوجد محتوى
 function mountMon_(){ if(!S.monTab) S.monTab='board'; $('#main').innerHTML='<div id="monBox"><section class="panel sec"><p class="note">جارٍ تحميل مركز المتابعة…</p></section></div>'; monLoad_('full').then(()=>{ if(S.view==='mon') monRender_(); }); }
 function monRender_(soft){ const box=$('#monBox'); if(!box) return; const y=window.scrollY; const E=monEvents_(), pres=monPres_(), items=monItems_(E), U=monUsers_(); const ck=monChecks_(); items.forEach(o=>{ if(o.id&&ck.flag[o.id]) o.fl=ck.flag[o.id][0]; });
   const alerts=monAlerts_(items,E,pres); const nBad=ck.R.filter(x=>x.bad).length; const fP=S.monP||'';
-  const tabs=[['board','اللوحة',alerts.length],['perf','أداء الفريق'],['cycle','الدورة الشهرية'],['week','التقرير الأسبوعي'],['checks','سلامة البيانات',nBad]];
+  const tabs=[['board','اللوحة',alerts.length],['perf','أداء الفريق'],['cycle','خطة العمل'],['week','التقرير الأسبوعي'],['checks','سلامة البيانات',nBad]];
   const ms=[...new Set(allMonths().concat([curMonth_()]))].sort().reverse(); if(!S.monMonth) S.monMonth=curMonth_();
   let h='<div class="mon-top"><div><h2 class="mon-h">مركز المتابعة</h2><p class="mon-lead" id="monLead"></p></div><div class="mon-tr"><select id="monMonth" aria-label="الشهر">'+ms.map(m=>'<option value="'+m+'"'+(m===S.monMonth?' selected':'')+'>'+esc(monthLabel(m))+'</option>').join('')+'</select><span class="mon-live"><i></i>يتحدّث تلقائيًا · '+monT_(new Date(S.monAt||Date.now()).toISOString())+'</span></div></div>'+
     '<nav class="mon-tabs">'+tabs.map(t=>'<button type="button" class="mon-tab'+(S.monTab===t[0]?' on':'')+'" data-montab="'+t[0]+'">'+t[1]+(t[2]?'<span class="b">'+t[2]+'</span>':'')+'</button>').join('')+'</nav>';
