@@ -4143,6 +4143,7 @@ const ACTIONS={
   draftSync:(u,p)=>{ const key=String(p.key||'').slice(0,60); if(!/^[A-Za-z0-9_\-]{2,60}$/.test(key)) throw err('مفتاح غير صالح.'); const data=p.data&&typeof p.data==='object'?p.data:null; if(!data) throw err('مسودة فارغة.'); const js=JSON.stringify(data); if(js.length>150000) return {ok:false,big:true};
     return withLock_(async()=>{ const fk=u.id+':'+key; Store.clearHeavy('drafts',fk); const doc=(await Store.get('drafts',fk))||{id:fk,owner:u.id,versions:[],createdAt:now_()}; doc.versions=doc.versions||[];
       if(doc.closed&&doc.caseId&&key!==doc.caseId) return {ok:true,closed:true,caseId:doc.caseId};
+      if(doc.closed&&(doc.closedWhy==='moved'||(doc.closedAt&&!(data.savedAt&&String(data.savedAt)>String(doc.closedAt))))) return {ok:true,closed:true};
       const t=now_(), last=doc.versions[doc.versions.length-1];
       if(!last||JSON.stringify(last.data)!==js){ if(last&&!last.restored&&Date.now()-new Date(last.at).getTime()<180000) { last.data=data; last.at=t; } else doc.versions.push({at:t,data}); if(doc.versions.length>15) doc.versions=doc.versions.slice(-15); }
       doc.cur=data; doc.owner=u.id; doc.updatedAt=t; doc.closed=false; await Store.put('drafts',fk,doc);
@@ -4157,7 +4158,7 @@ const ACTIONS={
   draftGet:async(u,p)=>{ needAdmin_(u); const fk=String(p.fk||''); Store.clearHeavy('drafts',fk); return (await Store.get('drafts',fk))||null; },
   draftAssign:(u,p)=>{ needAdmin_(u); return withLock_(async()=>{ const fk=String(p.fk||''), to=String(p.to||''); const users=await Store.list('users'); const rv=users.find(x=>x.id===to&&x.active); if(!rv) throw err('المستخدم غير موجود.');
     Store.clearHeavy('drafts',fk); const doc=await Store.get('drafts',fk); const idx=await dIdx_(fk.split(':')[0]); const it=idx.items[fk]; if(!doc||!it) throw err('المسودة غير موجودة.');
-    if(doc.owner===to) return {ok:true}; const nk=to+':'+it.key; const nd=Object.assign({},doc,{id:nk,owner:to,movedFrom:doc.owner,movedAt:now_(),closed:false}); await Store.put('drafts',nk,nd); doc.closed=true; doc.closedWhy='moved'; await Store.put('drafts',fk,doc);
+    if(doc.owner===to) return {ok:true}; const nk=to+':'+it.key; const nd=Object.assign({},doc,{id:nk,owner:to,movedFrom:doc.owner,movedAt:now_(),closed:false}); await Store.put('drafts',nk,nd); doc.closed=true; doc.closedWhy='moved'; doc.closedAt=now_(); await Store.put('drafts',fk,doc);
     delete idx.items[fk]; idx.moved[fk]=rv.name; await Store.put('meta',idx.id,idx); const idx2=await dIdx_(to); idx2.items[nk]=Object.assign({},it,{owner:to,ownerName:rv.name,movedAt:now_(),restoredAt:now_()}); await Store.put('meta',idx2.id,idx2);
     if(it.inboxId){ const x=await Store.get('inbox',it.inboxId); if(x){ x.takenBy=rv.id; x.takenByName=rv.name; x.takenAt=now_(); await Store.put('inbox',x.id,x); } }
     await audit_(u,'','reassign','نقل مسودة «'+(it.title||it.key).slice(0,60)+'» من '+(it.ownerName||'')+' إلى '+rv.name); pushEv_('assign',[rv.id],'انتقلت لك مسودة','«'+(it.title||it.key).slice(0,60)+'» صارت عندك.','cases'); return {ok:true}; }); },
