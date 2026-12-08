@@ -7947,13 +7947,13 @@ function mountPosts(){
   S.postsSig='';
 }
 // ---------- أسماء البوست بالعربي (للصيدلي والمشرف) ----------
-function pNamesList_(){ const L=new Map(); [...S.cases.values()].filter(c=>c.month===S.postsMonth&&statusOf(c.id)==='Approved').forEach(c=>[[c.pharmacist,'صيدلي'],[c.supervisor,'مشرف']].forEach(([v,r])=>{ const n=stripDr_(v); if(!n||AR_LET_.test(n)) return; const k=normN_(n); if(!k) return; const o=L.get(k)||{k,n,roles:new Set(),cnt:0}; o.roles.add(r); o.cnt++; L.set(k,o); })); return [...L.values()].sort((a,b)=>a.n.localeCompare(b.n)); }
+function pNamesList_(){ const L=new Map(), adm=adminMode(); [...S.cases.values()].filter(c=>c.month===S.postsMonth&&(statusOf(c.id)==='Approved'||(adm&&statusOf(c.id)==='Pending'))).forEach(c=>[[c.pharmacist,'صيدلي'],[c.supervisor,'مشرف']].forEach(([v,r])=>{ const n=stripDr_(v); if(!n||AR_LET_.test(n)) return; const k=normN_(n); if(!k) return; const o=L.get(k)||{k,n,roles:new Set(),cnt:0}; o.roles.add(r); o.cnt++; L.set(k,o); })); return [...L.values()].sort((a,b)=>a.n.localeCompare(b.n)); }
 function pNamesRender_(force){ const box=$('#pNames'); if(!box) return; if(!canDo('posts.names')){ box.innerHTML=''; return; }
   const L=pNamesList_(), M=(S.settings||{}).arNames||{}; const sig=S.postsMonth+'|'+L.map(o=>o.k).join(',')+'|'+JSON.stringify(M);
   if(!force&&box.dataset.sig===sig) return; box.dataset.sig=sig; if(!L.length){ box.innerHTML=''; return; }
   const miss=L.filter(o=>!M[o.k]).length;
   box.innerHTML='<details class="panel sec" style="margin:0 0 12px"'+(miss?' open':'')+'><summary style="cursor:pointer;font-weight:700">🔤 أسماء البوست بالعربي <span class="note" style="margin:0;font-weight:400">('+L.length+' اسم إنجليزي'+(miss?' · <b style="color:var(--bad)">'+miss+' بدون اسم عربي</b>':' · كلها مترجمة ✔')+')</span></summary>'+
-    '<p class="note" style="margin:8px 0">الأسماء المكتوبة بالإنجليزي في الحالات المعتمدة لهذا الشهر. اكتب الاسم العربي مرة وحدة ويُستخدم تلقائيًا في كل البوستات (والصفحة) مع «د.» قبله. الحالة نفسها لا تتغير.</p>'+
+    '<p class="note" style="margin:8px 0">الأسماء المكتوبة بالإنجليزي في حالات هذا الشهر (المعتمدة وبانتظار الاعتماد). اكتب الاسم العربي مرة وحدة ويُستخدم تلقائيًا في كل البوستات (والصفحة) مع «د.» قبله. الحالة نفسها لا تتغير.</p>'+
     '<div class="tw"><table><thead><tr><th>الاسم في الحالة</th><th>الدور</th><th>الاسم بالعربي في البوست</th></tr></thead><tbody>'+L.map(o=>'<tr><td dir="ltr" style="text-align:start">'+esc(o.n)+'</td><td>'+[...o.roles].join('، ')+'</td><td><input type="text" data-arname="'+esc(o.k)+'" value="'+esc(M[o.k]||'')+'" placeholder="مثال: محمد صقر" style="width:100%;min-width:180px;border:1.5px solid var(--line);border-radius:7px;padding:6px 8px"></td></tr>').join('')+'</tbody></table></div>'+
     '<div class="actions" style="margin-top:10px"><button class="btn" type="button" id="btnArAi">✨ اقتراح الأسماء الفارغة بالذكاء الاصطناعي</button><button class="btn primary" type="button" id="btnArSave">حفظ الأسماء</button></div></details>';
 }
