@@ -2931,7 +2931,8 @@ function draftSyncSoon_(d){ if(!d||!S.me||!S.me.id||S.preview) return; const k=d
 function draftSyncNow_(d){ if(!d) return; const k=d.id||d.localKey; dsQ.set(k,d); dsLast[k]=0; dsRun_(); }
 async function dsRun_(){ if(dsBusy) return; dsBusy=true; try{ while(dsQ.size){ const [k,d]=dsQ.entries().next().value; dsQ.delete(k); if(!/^[A-Za-z0-9_\-]{2,60}$/.test(k)) continue;
     const g=(S.inboxGroupMap||{})[d.inboxId]||String(d.source||'').replace(/^واتساب\s+/,'').split(' ')[0]||'';
-    try{ const r=await call('draftSync',{key:k,data:d,inboxId:d.inboxId||'',caseId:d.id||'',title:draftTitle_(d),group:g,ph:d.pharmacist||'',month:d.month||'',pr:draftPr_(d)}); dsLast[k]=Date.now(); }catch(e){ if(e&&e.code==='auth') break; }
+    try{ const r=await call('draftSync',{key:k,data:d,inboxId:d.inboxId||'',caseId:d.id||'',title:draftTitle_(d),group:g,ph:d.pharmacist||'',month:d.month||'',pr:draftPr_(d)}); dsLast[k]=Date.now();
+      if(r&&r.closed){ try{ const all=getDrafts(); if(all[k]){ delete all[k]; localStorage.setItem(draftsKey(),JSON.stringify(all)); } }catch(_){} } }catch(e){ if(e&&e.code==='auth') break; }
     await new Promise(r=>setTimeout(r,1200)); } }finally{ dsBusy=false; } }
 function draftClose_(key,why,caseId){ if(!key||!S.me||!S.me.id) return; dsQ.delete(key); call('draftDel',{key,why,caseId:caseId||''}).catch(()=>{}); if(why==='submitted'&&caseId) act_('draft_submit','أرسل «'+caseId+'» للاعتماد من مسودته',caseId,key); }
 const drBase={};
@@ -3994,6 +3995,10 @@ const PUBLIC={
   })
 };
 
+async function takeOver_(u,x){ if(x.status!=='taken'||!x.takenBy||x.takenBy===u.id) return ''; if(!can_(u,'imp.assign')) return 'held';
+  const idx=await dIdx_(x.takenBy); const has=Object.values(idx.items||{}).some(it=>it&&it.inboxId===x.id); if(has) return 'draft';
+  const from=x.takenByName||''; x.takenBy=u.id; x.takenByName=u.name; x.takenAt=now_(); await Store.put('inbox',x.id,x);
+  await audit_(u,'','reassign','سحب حالة من الوارد ('+x.group+' · '+(x.sender||'')+') من '+from+' إلى '+u.name); return ''; }
 const ACTIONS={
   bootstrap: async(u)=>{
     const admin=fullView_(u), isAdm=u.role==='admin';
@@ -4137,6 +4142,7 @@ const ACTIONS={
   auditGet:async(u,p)=>{ needAdmin_(u); const ms=(Array.isArray(p.months)?p.months:[]).filter(m=>/^\d{4}-\d{2}$/.test(m)).slice(0,12); const out={}; for(const m of ms){ const d=await Store.get('audit',m); if(d) out[m]=d.items||[]; } return out; },
   draftSync:(u,p)=>{ const key=String(p.key||'').slice(0,60); if(!/^[A-Za-z0-9_\-]{2,60}$/.test(key)) throw err('مفتاح غير صالح.'); const data=p.data&&typeof p.data==='object'?p.data:null; if(!data) throw err('مسودة فارغة.'); const js=JSON.stringify(data); if(js.length>150000) return {ok:false,big:true};
     return withLock_(async()=>{ const fk=u.id+':'+key; Store.clearHeavy('drafts',fk); const doc=(await Store.get('drafts',fk))||{id:fk,owner:u.id,versions:[],createdAt:now_()}; doc.versions=doc.versions||[];
+      if(doc.closed&&doc.caseId&&key!==doc.caseId) return {ok:true,closed:true,caseId:doc.caseId};
       const t=now_(), last=doc.versions[doc.versions.length-1];
       if(!last||JSON.stringify(last.data)!==js){ if(last&&!last.restored&&Date.now()-new Date(last.at).getTime()<180000) { last.data=data; last.at=t; } else doc.versions.push({at:t,data}); if(doc.versions.length>15) doc.versions=doc.versions.slice(-15); }
       doc.cur=data; doc.owner=u.id; doc.updatedAt=t; doc.closed=false; await Store.put('drafts',fk,doc);
@@ -4202,6 +4208,7 @@ const ACTIONS={
     const id=String(p.id||''); const x=await Store.get('inbox',id); if(!x) throw err('الحالة غير موجودة في صندوق الوارد.');
     if(x.status==='taken'&&x.takenBy!==u.id&&!can_(u,'imp.assign')) throw err('أخذ هذه الحالة '+(x.takenByName||'مقيّم آخر')+'.');
     if(x.status==='done'||x.status==='dismissed') throw err('هذه الحالة لم تعد في صندوق الوارد.');
+    if((await takeOver_(u,x))==='draft') throw err('لدى '+(x.takenByName||'مقيّم آخر')+' مسودة لهذه الحالة. انقل المسودة من «مركز المتابعة».');
     x.status='taken'; x.takenBy=u.id; x.takenByName=u.name; x.takenAt=now_(); await Store.put('inbox',id,x);
     const detail=await Store.get('inboxd',id); await audit_(u,'','inbox_take',x.group+' '+x.date+' '+x.time+' · '+x.sender);
     return {item:Object.assign({},x,{key:undefined}),detail};
@@ -4209,15 +4216,16 @@ const ACTIONS={
   inboxTakeMany:(u,p)=>withLock_(async()=>{
     const ids=(Array.isArray(p.ids)?p.ids:[]).map(String).slice(0,200); if(!ids.length) throw err('حدّد حالة واحدة على الأقل.');
     const details={}; for(let i=0;i<ids.length;i+=25){ Object.assign(details,await Store.getMany('inboxd',ids.slice(i,i+25))); }
-    const items=[];
+    const items=[], skipped=[];
     for(const id of ids){
       const x=await Store.get('inbox',id); if(!x||x.status==='done'||x.status==='dismissed') continue;
       if(x.status==='taken'&&x.takenBy!==u.id&&!can_(u,'imp.assign')) continue;
+      if((await takeOver_(u,x))==='draft'){ skipped.push(x.takenByName||''); continue; }
       if(x.status!=='taken'||!x.takenBy){ x.status='taken'; x.takenBy=u.id; x.takenByName=u.name; x.takenAt=now_(); await Store.put('inbox',id,x); }
       items.push({item:Object.assign({},x,{key:undefined}),detail:details[id]||{}});
     }
     if(items.length) await audit_(u,'','inbox_take','سحب جماعي للتقييم: '+items.length+' حالة');
-    return {items};
+    return {items,skipped};
   }),
   inboxSubmitMany:(u,p)=>withLock_(async()=>{
     const ids=(Array.isArray(p.ids)?p.ids:[]).map(String).slice(0,100); if(!ids.length) throw err('حدّد حالة واحدة على الأقل.');
@@ -5669,7 +5677,7 @@ function updateSc(){
 function inboxHtml(){
   const admin=adminMode(); const stF=admin?(S.inboxSt||'open'):'open'; const all=(S.inbox||[]);
   const inDraftIds=new Set(Object.values(getDrafts()).filter(d=>!d.id&&d.inboxId).map(d=>d.inboxId));
-  const L=all.filter(x=>stF==='dismissed'?x.status==='dismissed':((x.status==='new'||x.status==='taken')&&!(!admin&&x.takenBy===S.me.id&&inDraftIds.has(x.id))));
+  const L=all.filter(x=>stF==='dismissed'?x.status==='dismissed':((x.status==='new'||x.status==='taken')&&!(x.takenBy===S.me.id&&inDraftIds.has(x.id))));
   if(!admin) L.sort((a,b)=>(b.takenBy===S.me.id)-(a.takenBy===S.me.id));
   if(!L.length&&!(admin&&all.some(x=>x.status==='new'||x.status==='taken'||x.status==='dismissed'))) return '';
   const sel=S.inboxSel||(S.inboxSel=new Set()); [...sel].forEach(id=>{ if(!L.some(x=>x.id===id)) sel.delete(id); });
@@ -5761,7 +5769,7 @@ async function inboxTakeMany(){
     const r=await call('inboxTakeMany',{ids});
     (r.items||[]).forEach(it=>{ const d=draftFromInbox_(it.item,it.detail); putDraft(d); });
     S.inboxSel=new Set(); await load().catch(()=>{}); S.inboxOpen=true; onData();
-    toast('✔ تم سحب '+(r.items||[]).length+' حالة إلى جدول «حالاتي» كمسودات جاهزة.');
+    toast('✔ تم سحب '+(r.items||[]).length+' حالة إلى جدول «حالاتي» كمسودات جاهزة.'+((r.skipped||[]).length?' لم تُسحب '+r.skipped.length+' لأن لدى '+[...new Set(r.skipped)].join('، ')+' مسودات لها؛ انقلها من «مركز المتابعة».':''));
   }catch(e){ if(e.code==='auth') return logout(true); toast(e.message,true); }
   S.busy=false;
 }
@@ -7388,6 +7396,7 @@ async function submitCase(){
   S.busy=true; S.saveState='sending'; S.railErr=''; refreshEditor();
   try{
     const res=await call('saveCase',payload(d));
+    clearTimeout(saveTimer); dsQ.delete(d.localKey||''); if(d.id) dsQ.delete(d.id);
     dropDraft(d.localKey||'','submitted',res.id); if(d.id) dropDraft(d.id,'submitted',res.id);
     S.saveState=''; S.busy=false; await load(); S.openId=null; S.draft=null; mount();
     toast('تم إرسال الحالة '+res.id+' للاعتماد.'); return;
