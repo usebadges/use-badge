@@ -2784,7 +2784,7 @@ document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closes
   updateImport(); });
 // ----- سحب وتكبير صور المنتجات على البوست -----
 let psbDrag=null; const psbPtr=new Map();
-function psbScale_(){ const cv=$('#postCv'); if(!cv) return 1; const r=cv.getBoundingClientRect(); return r.width/cv.width||1; }
+function psbScale_(){ const cv=$('#postCv'); if(!cv) return 1; const r=cv.getBoundingClientRect(); return r.width/1080||1; }
 function psbPt_(e){ const cv=$('#postCv'), r=cv.getBoundingClientRect(), k=psbScale_(); return {x:(e.clientX-r.left)/k,y:(e.clientY-r.top)/k}; }
 function psbHit_(p){ const H=S.postHits||[]; const inn=h=>p.x>=h.x&&p.x<=h.x+h.w&&p.y>=h.y&&p.y<=h.y+h.h; const cur=H.find(h=>h.pi===S.postSel); if(cur&&inn(cur)) return cur; for(let i=H.length-1;i>=0;i--){ const h=H[i]; if(p.x>=h.x&&p.x<=h.x+h.w&&p.y>=h.y&&p.y<=h.y+h.h) return h; } return null; }
 function psbPlace_(){ const b=$('#postSelBox'), cv=$('#postCv'); if(!b||!cv) return; const h=(S.postHits||[]).find(o=>o.pi===S.postSel);
@@ -4531,7 +4531,8 @@ const ACTIONS={
   savePostImages:(u,p)=>withLock_(async()=>{
     const c=await Store.get('cases',p.id); if(!c) throw err('الحالة غير موجودة.');
     if(!can_(u,'posts.edit')){ if(c.reviewerId!==u.id) throw err('ليس لك صلاحية على هذه الحالة.'); const d=await decOf_(c.id); if(!(d&&d.status==='Approved')) throw err('تُضاف صور المنتجات بعد اعتماد الحالة.'); }
-    const imgs=(Array.isArray(p.imgs)?p.imgs:[]).slice(0,8).map(x=>{ x=String(x||''); if(x&&(x.indexOf('data:image/')!==0||x.length>45000)) throw err('صورة منتج غير صالحة أو كبيرة.'); return x; });
+    const imgs=(Array.isArray(p.imgs)?p.imgs:[]).slice(0,8).map(x=>{ x=String(x||''); if(x&&(x.indexOf('data:image/')!==0||x.length>61000)) throw err('صورة منتج غير صالحة أو كبيرة.'); return x; });
+    if(imgs.join('').length>500000) throw err('مجموع صور المنتجات كبير. احذف صورة أو استبدلها بصورة أبسط.');
     await Store.put('postimgs',c.id,{caseId:c.id,imgs,updatedAt:now_()});
     return {ok:true};
   }),
@@ -4546,7 +4547,7 @@ const ACTIONS={
   prodImgGet: async(u,p)=>{ const names=(Array.isArray(p.names)?p.names:[]).map(String).filter(Boolean).slice(0,80); if(!names.length) return {};
     const keys=names.map(prodKey_); const got=await Store.getMany('hc',keys); const out={}; names.forEach((n,i)=>{ const d=got[keys[i]]; if(d&&d.img) out[n]=d.img; }); return out; },
   prodImgSave:(u,p)=>withLock_(async()=>{ const name=String(p.name||'').trim(), img=String(p.img||'');
-    if(!name||img.indexOf('data:image/')!==0||img.length>45000) throw err('صورة منتج غير صالحة أو كبيرة.');
+    if(!name||img.indexOf('data:image/')!==0||img.length>61000) throw err('صورة منتج غير صالحة أو كبيرة.');
     await Store.put('hc',prodKey_(name),{name:name.slice(0,120),img,at:now_(),by:u.name});
     const ix=(await Store.get('hc','pimg_index'))||{names:[]}; const nk=prodKey_(name); if(!(ix.names||[]).some(n=>prodKey_(n)===nk)){ ix.names=(ix.names||[]).concat([name.slice(0,120)]).slice(-3000); await Store.put('hc','pimg_index',ix); }
     return {ok:true}; }),
@@ -8093,7 +8094,8 @@ function updatePosts(){
 /* ---------- Post generator ---------- */
 // خط البوست الثابت
 const POST_FONT='Noto Sans Arabic';
-const pfont=()=>'"'+POST_FONT+'","Segoe UI",Tahoma,Arial,sans-serif';
+const pfont=()=>'"'+POST_FONT+'",Inter,"Segoe UI",Tahoma,Arial,sans-serif';
+const POST_PX=2;
 const imgCache=new Map();
 function getImg(src,cb){ if(!src) return null; let e=imgCache.get(src);
   if(!e){ e={im:new Image(),ok:false,cbs:new Set()}; e.im.onload=()=>{ e.ok=true; const L=[...(e.cbs||[])]; if(e.cbs) e.cbs.clear(); L.forEach(f=>{ try{ f(); }catch(_){} }); }; imgCache.set(src,e); if(cb) e.cbs.add(cb); e.im.src=src; return null; }
@@ -8226,7 +8228,7 @@ function layoutPost(cv,d,dry,redraw){
     const g=x.createLinearGradient(0,ty,0,ty+th); g.addColorStop(0,'#d6b384'); g.addColorStop(1,'#8f6c45'); x.strokeStyle=g; x.lineWidth=4; x.stroke();
     T('مشاركة الصيدلي',(tl+tr)/2,ty+44,'#fff','800',28,'center'); };
   if(!dry){ rrect(x,0,bx,by,bw,boxH,36); x.fillStyle=BOXC; x.fill(); x.lineWidth=3; x.strokeStyle='#8fd0f5'; x.stroke(); tab(); }
-  let cy=by+34;
+  let cy=by+34+(d.topOff||0);
   const pad=50, inR=bx+bw-pad, inL=bx+pad, inW=inR-inL;
   // نقطة البداية / النتيجة
   if(d.start||d.outcome){
@@ -8237,9 +8239,9 @@ function layoutPost(cv,d,dry,redraw){
     if(!dry) cols.forEach((c,i)=>{ if(!c[1]) return;
       const ic=getImg(c[3],redraw); if(ic){ const ih=icW*ic.height/ic.width; x.drawImage(ic,c[2]-icW,cy+2,icW,ih); }
       const tx=c[2]-icW-14; T(c[0],tx,cy+z(30),ORANGE,'800',z(28)); ls[i].forEach((l,k)=>T(l,tx,cy+z(30)+z(38)+k*z(37),'#fff','500',z(25))); });
-    cy+=blockH+18;
+    cy+=blockH+18+(d.gapX||0)/2;
     if(!dry&&(d.situation||[]).length){ x.strokeStyle='rgba(255,255,255,.55)'; x.lineWidth=2; x.beginPath(); x.moveTo(inL+6,cy); x.lineTo(inR-6,cy); x.stroke(); }
-    cy+=8;
+    cy+=8+(d.gapX||0)/2;
   }
   // وصف الموقف
   const SIT=(d.situation||[]).filter(Boolean);
@@ -8248,8 +8250,9 @@ function layoutPost(cv,d,dry,redraw){
     F('500',z(26)); const lh=z(51);
     SIT.forEach(s=>{ const lines=wrapLines(x,s,inW-30);
       if(!dry){ x.fillStyle='#fff'; x.beginPath(); x.arc(inR-6,cy+lh*0.62-z(8),z(6),0,7); x.fill(); }
-      lines.forEach((l,k)=>T(l,inR-30,cy+lh*0.62+k*lh,'#fff','500',z(26))); cy+=lines.length*lh; });
+      lines.forEach((l,k)=>T(l,inR-30,cy+lh*0.62+k*lh,'#fff','500',z(26))); cy+=lines.length*lh+(d.gapX||0); });
   }
+  d._end=cy-((d.gapX||0)&&SIT.length?(d.gapX||0):0); d._bottom=bottom;
   const over=Math.max(0,cy+24-bottom);
   // الشارات المتحققة: بالوسط تحت الصندوق، وخلف كل شارة لوح أزرق فاتح
   if(B.length&&!dry){
@@ -8303,13 +8306,24 @@ async function bestZip(all){
 async function drawPost(cv,id,imgs,again){
   if(!cv||!S.cases.get(id)) return; const d=postData(id); d.pimgs=imgs||[];
   const fam=pfont().split(',')[0];
-  try{ await Promise.all(['800 30px ','700 30px ','500 30px ','400 27px '].map(w=>document.fonts.load(w+fam,'عربي'))); }catch(e){}
+  try{ await Promise.all(['800 30px ','700 30px ','500 30px ','400 27px '].flatMap(w=>[document.fonts.load(w+fam,'عربي'),document.fonts.load(w+'Inter','Abc')])); }catch(e){}
   try{ await preloadImgs_([POST_BG,POST_PIN,POST_TGT]); }catch(e){}
-  cv.width=1080; cv.height=1614;
-  // النص الطويل: يصغر الخط تدريجيًا حتى يتسع داخل الصندوق
-  let f=d.ts||1; for(let k=0;k<16;k++){ d.fit=f; if(layoutPost(cv,d,true,again)<=0) break; f=Math.max(0.55,f*0.95); if(f<=0.55){ d.fit=f; break; } }
+  cv.width=1080*POST_PX; cv.height=1614*POST_PX; cv.getContext('2d').setTransform(POST_PX,0,0,POST_PX,0,0);
+  // حجم خط واحد لكل بوستات الشهر = الحجم الذي يتسع فيه أطول بوست؛ وتعديل «حجم النص» اليدوي للبوست يبقى نسبةً منه
+  let f=postMonthFit_(S.cases.get(id).month)*(d.ts||1); d.gapX=0; d.topOff=0;
+  for(let k=0;k<16;k++){ d.fit=f; if(layoutPost(cv,d,true,again)<=0) break; f=Math.max(0.55,f*0.95); if(f<=0.55){ d.fit=f; break; } }
+  // المساحة الفارغة تحت النص تتوزع: مسافات بين الفقرات ثم توسيط داخل الصندوق
+  const nItems=(d.situation||[]).filter(Boolean).length+((d.start||d.outcome)?1:0), extra=(d._bottom||0)-24-(d._end||0);
+  if(nItems&&extra>16){ d.gapX=Math.min(52,extra*0.7/nItems); d.topOff=Math.max(0,Math.min(70,(extra-d.gapX*nItems)/2)); }
   layoutPost(cv,d,false,again);
 }
+const pmfCache=new Map();
+function postMonthFit_(month){
+  const ids=[...S.cases.values()].filter(c=>c.month===month&&['Approved','Pending'].includes(statusOf(c.id))).map(c=>c.id).sort();
+  const sig=month+'|'+ids.map(id=>{ const c=S.cases.get(id); return id+':'+(c.updatedAt||c.submittedAt||''); }).join(','); if(pmfCache.has(sig)) return pmfCache.get(sig);
+  const cv=document.createElement('canvas'); cv.width=1080; cv.height=1614; let m=1;
+  ids.forEach(id=>{ try{ const d=postData(id); d.gapX=0; d.topOff=0; let f=1; for(let k=0;k<16;k++){ d.fit=f; if(layoutPost(cv,d,true,null)<=0) break; f=f*0.95; if(f<=0.6) break; } m=Math.min(m,Math.max(0.6,f)); }catch(e){} });
+  pmfCache.set(sig,m); return m; }
 function renderPost(){ return Promise.resolve(drawPost($('#postCv'),S.postId,S.pimgs,()=>{ if(S.view==='post') renderPost(); })).then(()=>{ try{ psbPlace_(); }catch(e){} }); }
 /* ----- صور المنتجات التلقائية: المكتبة المشتركة أولًا، ثم البحث في قواعد صور المنتجات المفتوحة ----- */
 async function withLib_(ids,m){
@@ -8320,7 +8334,8 @@ async function withLib_(ids,m){
   return m;
 }
 function loadImgCors_(url){ return new Promise((res,rej)=>{ const im=new Image(); im.crossOrigin='anonymous'; const t=setTimeout(()=>rej(new Error('timeout')),12000); im.onload=()=>{ clearTimeout(t); res(im); }; im.onerror=()=>{ clearTimeout(t); rej(new Error('img')); }; im.src=url; }); }
-function imgToProd_(im){ try{ for(const [h,type,q] of [[360,'image/webp',.85],[320,'image/webp',.8],[280,'image/webp',.75],[240,'image/webp',.7],[220,'image/png'],[180,'image/png']]){ const r=Math.min(1,h/Math.max(im.naturalWidth||im.width,im.naturalHeight||im.height)); const cw=Math.max(1,Math.round((im.naturalWidth||im.width)*r)),ch=Math.max(1,Math.round((im.naturalHeight||im.height)*r)); const c=document.createElement('canvas'); c.width=cw;c.height=ch; const x=c.getContext('2d'); if(type==='image/jpeg'){x.fillStyle='#fff';x.fillRect(0,0,cw,ch);} x.drawImage(im,0,0,cw,ch); const u=c.toDataURL(type,q); if(u.length<44000&&u.indexOf('data:image/')===0) return u; } }catch(e){} return null; }
+function imgToProd_(im){ try{ for(const [h,type,q] of [[720,'image/webp',.86],[640,'image/webp',.84],[560,'image/webp',.82],[480,'image/webp',.8],[400,'image/webp',.78],[360,'image/webp',.75],[300,'image/webp',.7],[240,'image/png']]){ const r=Math.min(1,h/Math.max(im.naturalWidth||im.width,im.naturalHeight||im.height)); const cw=Math.max(1,Math.round((im.naturalWidth||im.width)*r)),ch=Math.max(1,Math.round((im.naturalHeight||im.height)*r)); const c=document.createElement('canvas'); c.width=cw;c.height=ch; const x=c.getContext('2d'); if(type==='image/jpeg'){x.fillStyle='#fff';x.fillRect(0,0,cw,ch);} x.drawImage(im,0,0,cw,ch); const u=c.toDataURL(type,q); if(u.length<PIMG_MAX&&u.indexOf('data:image/')===0) return u; } }catch(e){} return null; }
+const PIMG_MAX=60000;
 async function fetchJson_(url){ const ac=new AbortController(); const t=setTimeout(()=>ac.abort(),15000); try{ const r=await fetch(url,{signal:ac.signal}); if(!r.ok) return {err:r.status===429?'busy':'net'}; return {j:await r.json()}; }catch(e){ return {err:e&&e.name==='AbortError'?'timeout':'net'}; } finally{ clearTimeout(t); } }
 // يبحث عن صورة عبوة المنتج بالاسم (Open Beauty Facts ثم Open Food Facts للمكملات) — يرجع {u} أو {err:'none'|'timeout'|'busy'|'net'|'blocked'}
 async function webProdImg_(name,skip){
@@ -8373,7 +8388,7 @@ function canEditImgs(id){ return canDo('posts.edit')||(statusOf(id)==='Approved'
 async function openPost(id){ S.postId=id; S.view='post'; S.pimgs=[]; S.postFrom=S.view; S.openId=null; S.draft=null; renderShell(); mount(); window.scrollTo(0,0);
   try{ const r=await call('getPostImages',{ids:[id]}); if(S.view==='post'&&S.postId===id){ S.pimgs=(r[id]||[]).slice(); const before=S.pimgs.filter(Boolean).length; const m2=await withLib_([id],{[id]:S.pimgs.slice()}); if(S.view!=='post'||S.postId!==id) return; S.pimgs=(m2[id]||[]).slice(); renderPost(); pimgPrev_();
     const added=S.pimgs.filter(Boolean).length-before; if(added>0&&canEditImgs(id)){ savePimgs_(id).then(()=>{ S.postsSig=''; toast('✔ تم جلب '+added+' صورة منتج تلقائيًا وحفظها مع البوست.'); }).catch(()=>{}); } } }catch(e){} }
-function resizeProduct(file){ return new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>{ const im=new Image(); im.onload=()=>{ for(const [h,type,q] of [[360,'image/webp',.85],[320,'image/webp',.8],[280,'image/webp',.75],[240,'image/webp',.7],[220,'image/png'],[180,'image/png']]){ const r=Math.min(1,h/Math.max(im.width,im.height)); const cw=Math.round(im.width*r),ch=Math.round(im.height*r); const c=document.createElement('canvas'); c.width=cw;c.height=ch; const x=c.getContext('2d'); if(type==='image/jpeg'){x.fillStyle='#fff';x.fillRect(0,0,cw,ch);} x.drawImage(im,0,0,cw,ch); const u=c.toDataURL(type,q); if(u.length<44000&&u.indexOf('data:image/')===0) return res(u); } rej(new Error('صورة المنتج كبيرة جدًا.')); }; im.onerror=()=>rej(new Error('تعذر قراءة الصورة.')); im.src=fr.result; }; fr.onerror=()=>rej(new Error('تعذر قراءة الملف.')); fr.readAsDataURL(file); }); }
+function resizeProduct(file){ return new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>{ const im=new Image(); im.onload=()=>{ const u0=imgToProd_(im); if(u0) return res(u0); for(const [h,type,q] of [[220,'image/png'],[180,'image/png']]){ const r=Math.min(1,h/Math.max(im.width,im.height)); const cw=Math.round(im.width*r),ch=Math.round(im.height*r); const c=document.createElement('canvas'); c.width=cw;c.height=ch; const x=c.getContext('2d'); if(type==='image/jpeg'){x.fillStyle='#fff';x.fillRect(0,0,cw,ch);} x.drawImage(im,0,0,cw,ch); const u=c.toDataURL(type,q); if(u.length<44000&&u.indexOf('data:image/')===0) return res(u); } rej(new Error('صورة المنتج كبيرة جدًا.')); }; im.onerror=()=>rej(new Error('تعذر قراءة الصورة.')); im.src=fr.result; }; fr.onerror=()=>rej(new Error('تعذر قراءة الملف.')); fr.readAsDataURL(file); }); }
 function mountPost(){
   const c=S.cases.get(S.postId); const d=postData(S.postId);
   const miss=[]; if(!d.start) miss.push('نقطة البداية'); if(!d.outcome) miss.push('النتيجة'); if(!d.situation.length) miss.push('وصف الموقف'); if(!d.pharmacist) miss.push('الصيدلي'); if(!d.badges.length) miss.push('شارة متحققة');
