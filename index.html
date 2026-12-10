@@ -2695,8 +2695,12 @@ const TR_RX = [
 
 // ===== سجل التحديثات =====
 // لكل نقطة جمهور: all للجميع، admin للوحة التحكم، portal لبوابة الإدخال، أو صلاحية مثل dash.view
-const APP_VER='2.3';
+const APP_VER='2.4';
 const RELEASES=[
+ {v:'2.4', date:'2026-12-10', t:{ar:'صفحة الشهر بجودة أعلى',en:'Sharper monthly page'},
+  items:[
+   {k:'imp',to:'all',hl:1,ar:'صفحة الشهر للصيادلة تعرض البوستات بدقتها الكاملة، فتبقى الصور والكتابة واضحة عند التكبير.',en:'The monthly page for pharmacists shows posts at full resolution, so images and text stay sharp when zoomed.'}
+  ]},
  {v:'2.3', date:'2026-12-10', t:{ar:'تحكم أدق في البوست وجودة أعلى',en:'Finer post control and sharper quality'},
   items:[
    {k:'new',to:'all',hl:1,ar:'التحكم في حجم كل عنصر داخل صندوق «مشاركة الصيدلي» على حدة: نقطة البداية، والنتيجة، ووصف الموقف، من «مقاسات البوست». وإذا امتلأ الصندوق تظهر ملاحظة لتصغير عنصر آخر.',en:'Resize each part of the “Pharmacist’s contribution” box separately: Starting point, Result and Situation, from “Post sizes”. If the box is full, a note asks you to shrink another part.'},
@@ -8047,7 +8051,8 @@ async function monthPage_(){ if(!canDo('posts.page')) return; const m=S.postsMon
   S.busy=true; const b=$('#btnMonthPage'), bt=b?b.textContent:''; if(b){ b.disabled=true; b.textContent='جارٍ تجهيز الصفحة… (قد يأخذ دقيقة)'; }
   try{ let mm={}; try{ mm=await call('getPostImages',{ids:inM}); }catch(e){} mm=await withLib_(inM,mm||{});
     const shot=async id=>{ const d=postData(id), imgs=(mm&&mm[id])||[]; await preloadImgs_(imgs.concat(d.badges.map(x=>x.icon),[d.logo])); const cv=document.createElement('canvas'); await drawPost(cv,id,imgs,null);
-      const W=900, H=Math.round(cv.height*W/cv.width); const c2=document.createElement('canvas'); c2.width=W; c2.height=H; const x=c2.getContext('2d'); x.imageSmoothingQuality='high'; x.drawImage(cv,0,0,W,H); return c2.toDataURL('image/jpeg',0.84); };
+      // بدقة البوست الكاملة (مثل التحميل)؛ WebP أصغر وأوضح، وإن لم يدعمه المتصفح فـ JPEG عالي الجودة
+      const u=cv.toDataURL('image/webp',0.9); return u.startsWith('data:image/webp')?u:cv.toDataURL('image/jpeg',0.92); };
     const T=[], R=[]; for(const id of top) T.push(await shot(id)); for(const id of rest) R.push(await shot(id));
     const html=pageHtml_(m,T,R,S.settings.brandLogo||''); await saveFile(pageName_(m),new Blob([html],{type:'text/html'}));
     toast('✔ تجهّزت الصفحة ('+(T.length+R.length)+' بوست · '+Math.round(html.length/1024/1024*10)/10+' MB). ارفعها على GitHub ثم أرسل روابط المجموعات.');
