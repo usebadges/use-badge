@@ -2762,8 +2762,12 @@ const TR_RX = [
 
 // ===== سجل التحديثات =====
 // لكل نقطة جمهور: all للجميع، admin للوحة التحكم، portal لبوابة الإدخال، أو صلاحية مثل dash.view
-const APP_VER='2.6';
+const APP_VER='2.6.1';
 const RELEASES=[
+ {v:'2.6.1', date:'2026-12-22', t:{ar:'قائمة موظفين أدق',en:'A more accurate staff list'},
+  items:[
+   {k:'fix',to:'admin',hl:1,ar:'رفع قائمة الموظفين: ورقة «المشرفون و Talent» صارت المرجع لمعرفة المشرفين برقم الجوال، فلم يعد صيدلي يُسجَّل مشرفًا لأن اسمه يشبه اسم مشرف، ولا يتكرر المشرف مرتين.',en:'Staff list upload: the “Supervisors & Talent” sheet now identifies supervisors by mobile number, so a pharmacist with a similar name is no longer recorded as a supervisor and supervisors are not duplicated.'}
+  ]},
  {v:'2.6', date:'2026-12-22', t:{ar:'أرقام أدق وتنقّل أسرع',en:'More accurate numbers, faster navigation'},
   items:[
    {k:'fix',to:'admin',hl:1,ar:'تحليل نوفمبر لم يعد يحسب الحالات مرتين: الحالات المكررة بفرق ساعة (تصدير من جهازين) تُستبعد تلقائيًا، فصار العدد 409 بدل 818.',en:'November analysis no longer counts cases twice: cases repeated one hour apart (exported from two devices) are dropped, so it shows 409 instead of 818.'},
@@ -6001,19 +6005,29 @@ async function hcParse(file){
   const ntoks=x=>{ const t=normN_(x).normalize('NFKD').replace(/[̀-ͯ]/g,'').replace(/-/g,' ').split(' ').filter(Boolean); const o=[]; for(let i=0;i<t.length;i++){ const w=t[i]; if(/^(al|el)$/.test(w)) continue; if(/^(abd|abdel|abdul|abdal|abu|abo|abul)$/.test(w)&&t[i+1]){ o.push(w+t[++i]); continue; } o.push(w); } return o.map(w=>/[a-z]/.test(w)?skel(w):w).filter(Boolean); };
   const lev=(a,b)=>{ if(Math.abs(a.length-b.length)>1) return 9; const d=[...Array(b.length+1).keys()]; for(let i=1;i<=a.length;i++){ let prev=d[0]; d[0]=i; for(let j=1;j<=b.length;j++){ const t=d[j]; d[j]=Math.min(d[j]+1,d[j-1]+1,prev+(a[i-1]===b[j-1]?0:1)); prev=t; } } return d[b.length]; };
   const nameMatch=(short,full,fz)=>{ const st=ntoks(short), ft=ntoks(full); if(st.length<2||!ft.length||st[0]!==ft[0]) return false; return st.slice(1).every(t=>ft.slice(1).some(x=>x===t||(fz&&t.length>=3&&lev(t,x)<=1))); };
+  // v43: ورقة «المشرفون و Talent» هي المرجع: تُقرأ أولًا، ومن يطابق جواله سطرًا في الملف الرئيسي يأخذ دوره منها
+  const staff=[]; extra.forEach(sh=>{ const keep=out.splice(0); read(sh,'sup'); staff.push(...out.splice(0)); out.push(...keep); });
+  const stPh=new Map(staff.filter(a=>a.phone).map(a=>[a.phone,a]));
+  out.forEach((p,ix)=>{ const a=p.phone&&stPh.get(p.phone); if(!a) return; const an=a.en||a.ar;
+    if(![p.en,p.ar].some(n=>n&&(nameMatch(an,n,true)||nameMatch(n,an,true)))){ issues.push((p.ar||p.en)+': رقم جواله في الملف الرئيسي هو نفس رقم '+an+' في ورقة المشرفين، راجعه.'); return; }
+    a.used=p; if(a.role!=='pharm') p.role=a.role; const nm=a.en||a.ar; if(nm&&normN_(nm)!==normN_(p.en)&&normN_(nm)!==normN_(p.ar)) p.alias=nm; });
+  const names_=p=>[p.en,p.ar,p.alias].concat(p.aliases||[]).filter(Boolean);
   const linked=new Set();
   [false,true].forEach(fz=>[['sup','sup'],['am','am']].forEach(([fld,role])=>{ [...new Set(out.filter(p=>p.role==='pharm'&&p[fld]).map(p=>p[fld]))].forEach(nm=>{
-    if(out.some(p=>p.alias===nm)) return;
-    const ref=out.find(p=>p[fld]===nm); const m=p=>!linked.has(p)&&(nameMatch(nm,p.en,fz)||nameMatch(nm,p.ar,fz));
-    let c=out.filter(p=>p.role===role&&m(p)); if(!c.length) c=out.filter(p=>p.role==='pharm'&&m(p));
+    if(out.some(p=>p.role!=='pharm'&&names_(p).some(n=>normN_(n)===normN_(nm)))) return;
+    const ref=out.find(p=>p[fld]===nm); const m=p=>!linked.has(p)&&names_(p).some(n=>nameMatch(nm,n,fz));
+    // مع وجود ورقة المشرفين لا نحوّل صيدليًا إلى مشرف لمجرد تشابه الاسم
+    let c=out.filter(p=>p.role===role&&m(p)); if(!c.length&&!staff.length) c=out.filter(p=>p.role==='pharm'&&m(p));
     // عند تشابه الأسماء: سطر المشرف نفسه لا يكون له مشرف، ثم نفس الـ District
-    if(c.length>1){ const b=c.filter(p=>!p.sup); if(b.length) c=b; } if(c.length>1){ const b=c.filter(p=>p.group===ref.group); if(b.length) c=b; } if(c.length===1){ c[0].role=role; c[0].alias=nm; linked.add(c[0]); } }); }));
-  const have=new Set(out.filter(p=>p.role!=='pharm').map(p=>normN_(p.alias||p.en||p.ar)));
+    if(c.length>1){ const b=c.filter(p=>!p.sup); if(b.length) c=b; } if(c.length>1){ const b=c.filter(p=>p.group===ref.group); if(b.length) c=b; } if(c.length===1){ const x=c[0]; x.role=role; if(x.alias&&normN_(x.alias)!==normN_(nm)) x.aliases=[...new Set((x.aliases||[]).concat(nm))]; else x.alias=nm; linked.add(x); } }); }));
+  const have=new Set(out.filter(p=>p.role!=='pharm').flatMap(p=>names_(p).map(normN_)));
   const virt=(name,role,p)=>{ const k=normN_(name); if(!k||have.has(k)) return; have.add(k); out.push({emp:'',ar:'',en:name,phone:'',branch:'',group:p.group,role,sup:role==='sup'?'':'',region:p.region,am:role==='sup'?p.am:'',status:'active',join:'',virtual:true}); };
   out.filter(p=>p.role==='pharm').forEach(p=>{ if(p.sup) virt(p.sup,'sup',p); if(p.am) virt(p.am,'am',p); });
   // ورقة إضافية للمشرفين وفريق Talent (الاسم، الجوال، الدور): تكمل الجوالات
-  extra.forEach(sh=>{ const before=out.length; const tmp=[]; const keep=out.splice(0); read(sh,'sup'); const add=out.splice(0); out.push(...keep);
-    add.forEach(a=>{ const k=normN_(a.en||a.ar); const t=out.find(p=>p.role!=='pharm'&&(normN_(p.en)===k||normN_(p.ar)===k)); if(t){ t.phone=a.phone||t.phone; t.role=a.role||t.role; t.ar=t.ar||a.ar; t.en=t.en||a.en; if(a.group) t.group=a.group; t.virtual=false; } else out.push(a); }); });
+  staff.forEach(a=>{ if(a.used) return; const k=normN_(a.en||a.ar); let t=out.find(p=>p.role!=='pharm'&&names_(p).some(n=>normN_(n)===k));
+    if(!t){ const c=out.filter(p=>p.role!=='pharm'&&!p.phone&&names_(p).some(n=>nameMatch(a.en||a.ar,n,true)||nameMatch(n,a.en||a.ar,true))); if(c.length===1){ t=c[0]; t.aliases=[...new Set((t.aliases||[]).concat(a.en||a.ar))]; } }
+    if(t){ t.phone=a.phone||t.phone; t.role=a.role||t.role; t.ar=t.ar||a.ar; t.en=t.en||a.en; if(a.group) t.group=a.group; t.virtual=false; } else out.push(a); });
+  staff.forEach(a=>{ delete a.used; });
   const noPh=out.filter(p=>p.role!=='pharm'&&!p.phone).length;
   if(noPh) issues.unshift(noPh+' من المشرفين/مديري المناطق/Talent بدون رقم جوال. أضف ورقة باسم «المشرفون و Talent» فيها (الاسم، رقم الجوال، الدور) حتى تُحسب ردودهم بدقة.');
   return {people:out, issues};
@@ -6057,7 +6071,7 @@ function hcIndex(){
   L.filter(p=>p.alias).forEach(p=>{ const k=normN_(p.alias); if(k) byName.set(k,p); });
   L.forEach(p=>(p.aliases||[]).forEach(a=>{ const k=normN_(a); if(k) byName.set(k,p); }));
   L.forEach(p=>{ if(p.phone) byPhone.set(p.phone,p); if(p.emp) byEmp.set(p.emp,p); [p.ar,p.en].forEach(n=>{ const k=normN_(n); if(k&&!byName.has(k)) byName.set(k,p); }); });
-  const supByName=new Map(); L.filter(p=>p.role==='sup'||p.role==='am').forEach(p=>[p.ar,p.en,p.alias].forEach(n=>{ const k=normN_(n); if(k) supByName.set(k,p); }));
+  const supByName=new Map(); L.filter(p=>p.role==='sup'||p.role==='am').forEach(p=>[p.ar,p.en,p.alias].concat(p.aliases||[]).forEach(n=>{ const k=normN_(n); if(k) supByName.set(k,p); }));
   // الفرع ← المشرف (الأكثر تكرارًا بين صيادلة الفرع)
   const brCnt=new Map(); L.filter(p=>p.role==='pharm'&&p.status!=='left'&&p.branch&&p.sup).forEach(p=>{ const b=brKey_(p.branch); if(!b) return; const m=brCnt.get(b)||brCnt.set(b,new Map()).get(b); m.set(p.sup,(m.get(p.sup)||0)+1); });
   const supByBranch=new Map(); brCnt.forEach((m,b)=>{ const e=[...m.entries()].sort((a,c)=>c[1]-a[1]); supByBranch.set(b,{sup:e[0][0],amb:e.length>1}); });
