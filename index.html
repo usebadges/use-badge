@@ -2762,8 +2762,12 @@ const TR_RX = [
 
 // ===== سجل التحديثات =====
 // لكل نقطة جمهور: all للجميع، admin للوحة التحكم، portal لبوابة الإدخال، أو صلاحية مثل dash.view
-const APP_VER='2.7.2';
+const APP_VER='2.8';
 const RELEASES=[
+ {v:'2.8', date:'2026-12-26', t:{ar:'حماية بيانات المنصة',en:'Platform data protection'},
+  items:[
+   {k:'imp',to:'all',hl:1,ar:'صار الخادم يتحقق من اسم الدخول والرقم السري بنفسه، ولا تُفتح بيانات المنصة إلا بجلسة دخول صالحة 14 يومًا. لم يعد الرقم السري يُحفظ على جهازك.',en:'The server now checks your username and PIN itself, and platform data opens only with a valid 14-day session. Your PIN is no longer stored on your device.'}
+  ]},
  {v:'2.7.2', date:'2026-12-26', t:{ar:'قراءة الرقم الوظيفي SAP',en:'SAP ID from the staff list'},
   items:[
    {k:'imp',to:'admin',hl:1,ar:'رفع قائمة الموظفين يقرأ الآن عمود «SAP ID»، ليتمكن الصيدلي من تسجيل نفسه في USE Community Writer برقمه الوظيفي. أعد رفع ملف الموظفين مرة واحدة.',en:'The staff list upload now reads the “SAP ID” column, so pharmacists can sign in to USE Community Writer with their employee number. Re-upload the staff file once.'}
@@ -3581,12 +3585,16 @@ const abOf=b=>(b.ab||b.name||'?').slice(0,2);
 // ضع هنا رابط تطبيق الويب لخادم Apps Script (ينتهي بـ /exec). يُستخدم للتخزين المشترك ولاستدعاء Claude.
 const BACKEND_URL='https://script.google.com/macros/s/AKfycbw-y9CeJ9n7gwwqrr-3ENUi1iTegXMrq5HY2YLvKNvyCdvPU9WpsWmzTzLkOEEn0W-Z/exec';
 // الكتابة في الخادم آمنة للتكرار (نفس المفتاح يُستبدل)، لذلك نعيد المحاولة تلقائيًا إذا تعثّر رجوع الرد من Google.
+// v46: الجلسة الموقّعة من الخادم (لا رقم سري على الجهاز)
+function sess_(){ try{ const t=S&&S.token; return t&&t.indexOf('\n')<0?t:''; }catch(e){ return ''; } }
+function sessUid_(t){ try{ const p=String(t||'').split('.')[0].replace(/-/g,'+').replace(/_/g,'/'); return decodeURIComponent(escape(atob(p+'==='.slice((p.length+3)%4)))).split('|')[0]; }catch(e){ return ''; } }
+async function sessLogin_(u,p){ try{ return (await bk('login',{u,p},2)).sess; }catch(e){ const m=String(e&&e.message||''); const x=new Error(m==='auth'?errText('auth'):m==='locked'?errText('locked'):m); x.code=m==='auth'||m==='locked'?m:'login'; throw x; } }
 async function bk(op,body,tries){
   tries=tries||(op==='ai'?2:4); let last;
   for(let i=0;i<tries;i++){
     if(i) await new Promise(r=>setTimeout(r,600*i+Math.random()*400));
     const ac=(typeof AbortController!=='undefined')?new AbortController():null; const tm=ac?setTimeout(()=>ac.abort(),op==='ai'?330000:30000):0;
-    let r; try{ r=await fetch(BACKEND_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({op},body||{})),signal:ac?ac.signal:undefined}); }
+    let r; try{ r=await fetch(BACKEND_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({op},body||{},{sess:sess_()})),signal:ac?ac.signal:undefined}); }
     catch(e){ clearTimeout(tm); last=Object.assign(new Error(e&&e.name==='AbortError'?'انتهت مهلة انتظار رد الخادم.':'تعذر الاتصال بالخادم. تحقق من الإنترنت.'),{code:'unavailable'}); if(op==='ai') throw last; continue; }
     clearTimeout(tm);
     if(!r.ok){ last=Object.assign(new Error('الخادم أعاد خطأ ('+r.status+').'),{code:'unavailable'}); continue; }
@@ -4000,6 +4008,7 @@ async function genPin_(role,exceptId){
 const fails={};
 function parseToken_(t){ t=String(t||''); const i=t.indexOf('\n'); return i<0?{u:'',p:''}:{u:normUser_(t.slice(0,i)),p:t.slice(i+1).replace(/\D/g,'')}; }
 async function authUser_(token){
+  if(BACKEND_URL&&token&&String(token).indexOf('\n')<0){ const uid=sessUid_(token); if(!uid) return null; const u=(await Store.list('users')).find(x=>x.id===uid); return u&&u.active?u:null; }
   const tk=parseToken_(token), key=tk.u||'?', f=fails[key];
   if(f&&f.n>=5&&Date.now()-f.t<15*60000) throw err('locked');
   if(tk.u&&tk.p){
@@ -4157,7 +4166,7 @@ try{ Object.assign(window,{PERM_GROUPS,PERM_KEYS,ROLE_PERMS,ROLE_NAMES,MGMT_PERM
 
 /* عمليات بدون تسجيل دخول: حالة التهيئة والإعداد الأول */
 const PUBLIC={
-  status: async()=>{ const k=await Store.init(); if(k==='unavailable') return {initialized:true,storage:k}; return {initialized:(await Store.list('users')).length>0,storage:k}; },
+  status: async()=>{ const k=await Store.init(); if(k==='unavailable') return {initialized:true,storage:k}; if(k==='remote') return {initialized:!!(await bk('pub')).init,storage:k}; return {initialized:(await Store.list('users')).length>0,storage:k}; },
   setupFirstAdmin: (p)=>withLock_(async()=>{
     if((await Store.list('users')).length) throw err('المنصة مُعدّة مسبقًا.');
     const name=String(p.name||'').trim()||'المدير';
@@ -4837,6 +4846,8 @@ async function init(){
   if(!st.initialized) return showSetup('');
   S.token=lsGet('use_code');
   if(!S.token) return showLogin('');
+  // ترحيل: نسخة قديمة كانت تحفظ اسم الدخول والرقم السري؛ نحوّلها إلى جلسة ونمسح الرقم من الجهاز
+  if(BACKEND_URL&&S.token.indexOf('\n')>=0){ const i=S.token.indexOf('\n'); try{ S.token=await sessLogin_(S.token.slice(0,i),S.token.slice(i+1)); lsSet('use_code',S.token); }catch(e){ lsSet('use_code',''); S.token=''; return showLogin(e.code==='auth'||e.code==='locked'?'':e.message); } }
   try{ await load(); enter(); }
   catch(e){ if(e.code==='auth'){ lsSet('use_code',''); S.token=''; showLogin(''); } else showLogin(e.message); }
 }
@@ -4862,15 +4873,14 @@ function showSetup(msg){
 async function doSetup(){
   const n=($('#suName').value||'').trim(), u=($('#suUser').value||'').trim(), p=($('#suPin').value||'').replace(/\D/g,'');
   const btn=$('#btnSetup'); btn.disabled=true;
-  try{ const r=await call('setupFirstAdmin',{name:n,username:u,pin:p}); S.token=r.username+'\n'+p; await load(); lsSet('use_code',S.token); enter(); }
+  try{ const r=await call('setupFirstAdmin',{name:n,username:u,pin:p}); S.token=BACKEND_URL?await sessLogin_(r.username,p):r.username+'\n'+p; await load(); lsSet('use_code',S.token); enter(); }
   catch(e){ showSetup(e.message); }
 }
 async function doLogin(){
   const u=($('#loginUser').value||'').trim(), p=($('#loginPin').value||'').replace(/\D/g,'');
   if(!u||p.length<4){ $('#loginErr').innerHTML='<div class="banner" style="margin-top:10px">اكتب اسم الدخول والرقم السري.</div>'; return; }
   const btn=$('#btnLogin'); btn.disabled=true; btn.textContent='جارٍ التحقق…';
-  S.token=u+'\n'+p;
-  try{ await load(); lsSet('use_code',S.token); S._justLogin=1; enter(); }
+  try{ S.token=BACKEND_URL?await sessLogin_(u,p):u+'\n'+p; await load(); lsSet('use_code',S.token); S._justLogin=1; enter(); }
   catch(e){ S.token=''; showLogin(e.message); }
 }
 function enter(){
