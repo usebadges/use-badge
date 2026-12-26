@@ -2762,8 +2762,12 @@ const TR_RX = [
 
 // ===== سجل التحديثات =====
 // لكل نقطة جمهور: all للجميع، admin للوحة التحكم، portal لبوابة الإدخال، أو صلاحية مثل dash.view
-const APP_VER='2.7';
+const APP_VER='2.7.1';
 const RELEASES=[
+ {v:'2.7.1', date:'2026-12-26', t:{ar:'قراءة الرقم الوظيفي SAP',en:'SAP ID from the staff list'},
+  items:[
+   {k:'imp',to:'admin',hl:1,ar:'رفع قائمة الموظفين يقرأ الآن عمود «SAP ID»، ليتمكن الصيدلي من تسجيل نفسه في USE Community Writer برقمه الوظيفي. أعد رفع ملف الموظفين مرة واحدة.',en:'The staff list upload now reads the “SAP ID” column, so pharmacists can sign in to USE Community Writer with their employee number. Re-upload the staff file once.'}
+  ]},
  {v:'2.7', date:'2026-12-26', t:{ar:'متابعة USE Community Writer',en:'USE Community Writer tracking'},
   items:[
    {k:'new',to:'admin',hl:1,ar:'تبويب جديد «USE Community Writer» للأدمن: كم صيدلي فتح أداة كتابة الحالة، وكم رسالة أُنشئت ونُسخت، وأين يتوقف الصيدلي، وجودة الحالات، والمجموعات والصيادلة الأكثر استخدامًا.',en:'New “USE Community Writer” tab for admins: visits, messages created and copied, where pharmacists drop off, case quality, groups and top users.'}
@@ -6032,7 +6036,7 @@ const normN_=s=>WA.normA(String(s||'')).replace(/[^\p{L}\p{N}\s]/gu,' ').replace
 const maskPhone_=k=>k?k.slice(0,5)+'•••'+k.slice(-4):'';
 
 /* ----- headcount parsing ----- */
-const HC_COLS={emp:['الرقم الوظيفي','رقم الموظف','user/employee id','employee id','employee','emp','id','pharmacist no'],ar:['الاسم بالعربي','الاسم العربي','name ar','arabic name'],en:['الاسم بالإنجليزي','الاسم بالانجليزي','display name','name en','english name','name','الاسم'],
+const HC_COLS={sap:['sap id','sap code','sap no','sap number','sap','رقم ساب','كود ساب'],emp:['الرقم الوظيفي','رقم الموظف','user/employee id','employee id','employee','emp','id','pharmacist no'],ar:['الاسم بالعربي','الاسم العربي','name ar','arabic name'],en:['الاسم بالإنجليزي','الاسم بالانجليزي','display name','name en','english name','name','الاسم'],
   phone:['رقم الجوال','الجوال','الهاتف','رقم الهاتف','phone number','mobile','phone','whatsapp'],branch:['رقم الفرع','pharmacy no','pharmacy','الفرع','branch'],group:['المجموعة','district','group','الجروب'],role:['الدور','الوظيفة','role'],
   sup:['المشرف','supervisor name','supervisor'],region:['المنطقة','city','region','area','المدينة'],am:['مدير المنطقة','area manager'],status:['الحالة','employment status','status'],join:['تاريخ الالتحاق','join','hire date']};
 const hcHead_=h=>String(h||'').trim().toLowerCase().replace(/\s*\(.*$/,'').replace(/[.:]+$/,'').trim();
@@ -6056,7 +6060,7 @@ async function hcParse(file){
     const g=k=>sh.col[k]==null?'':blank_(r[sh.col[k]]);
     if(!r.some(v=>String(v).trim())) return; if(/^مثال$|^example$/i.test(g('emp'))) return;
     const rawPh=g('phone');
-    const p={emp:latinD_(g('emp')).replace(/\.0+$/,''),ar:g('ar'),en:g('en'),phone:phoneKey_(rawPh),branch:latinD_(g('branch')).replace(/^p\s*/i,'').replace(/\.0+$/,''),group:g('group'),
+    const p={sap:latinD_(g('sap')).replace(/\.0+$/,'').replace(/\D/g,''),emp:latinD_(g('emp')).replace(/\.0+$/,''),ar:g('ar'),en:g('en'),phone:phoneKey_(rawPh),branch:latinD_(g('branch')).replace(/^p\s*/i,'').replace(/\.0+$/,''),group:g('group'),
       role:sh.col.role!=null?hcRole_(g('role')):defRole,sup:g('sup'),region:g('region'),am:g('am'),status:hcStatus_(g('status')),join:g('join').slice(0,10)};
     if(!p.ar&&!p.en){ issues.push(sh.n+' السطر '+(ix+2)+': بدون اسم، تم تجاهله.'); return; }
     if(!p.phone) issues.push('السطر '+(ix+2)+' ('+(p.ar||p.en)+'): رقم الجوال ناقص أو غير صحيح.');
