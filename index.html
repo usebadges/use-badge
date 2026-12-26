@@ -2762,8 +2762,12 @@ const TR_RX = [
 
 // ===== سجل التحديثات =====
 // لكل نقطة جمهور: all للجميع، admin للوحة التحكم، portal لبوابة الإدخال، أو صلاحية مثل dash.view
-const APP_VER='2.8';
+const APP_VER='2.8.1';
 const RELEASES=[
+ {v:'2.8.1', date:'2026-12-26', t:{ar:'بيئة تجريبية منفصلة',en:'Separate staging environment'},
+  items:[
+   {k:'imp',to:'admin',ar:'الملف نفسه يعمل على المنصة الفعلية وعلى البيئة التجريبية (use-badge-staging)، ويتصل بخادم كل بيئة تلقائيًا. التعديلات تُجرَّب في البيئة التجريبية أولًا.',en:'The same file runs on the live platform and on the staging copy (use-badge-staging), connecting to each environment’s server automatically. Changes are tried on staging first.'}
+  ]},
  {v:'2.8', date:'2026-12-26', t:{ar:'حماية بيانات المنصة',en:'Platform data protection'},
   items:[
    {k:'imp',to:'all',hl:1,ar:'صار الخادم يتحقق من اسم الدخول والرقم السري بنفسه، ولا تُفتح بيانات المنصة إلا بجلسة دخول صالحة 14 يومًا. لم يعد الرقم السري يُحفظ على جهازك.',en:'The server now checks your username and PIN itself, and platform data opens only with a valid 14-day session. Your PIN is no longer stored on your device.'}
@@ -3583,7 +3587,10 @@ const abOf=b=>(b.ab||b.name||'?').slice(0,2);
 
 /* ---------- (0) Backend URL (تجربة GitHub + Google Apps Script) ---------- */
 // ضع هنا رابط تطبيق الويب لخادم Apps Script (ينتهي بـ /exec). يُستخدم للتخزين المشترك ولاستدعاء Claude.
-const BACKEND_URL='https://script.google.com/macros/s/AKfycbw-y9CeJ9n7gwwqrr-3ENUi1iTegXMrq5HY2YLvKNvyCdvPU9WpsWmzTzLkOEEn0W-Z/exec';
+// v47: ملف واحد للبيئتين. على مستودع use-badge-staging يتصل بخادم النسخة التجريبية، وفي غيره بالخادم الفعلي
+const ENV_STAGING=/^\/use-badge-staging(\/|$)/.test(location.pathname);
+const BACKEND_URL=ENV_STAGING?'https://script.google.com/macros/s/AKfycbwPtKPnAyKQCiKu6tvFdojh4e563w6qqSV-ttKlOp2I18AlUGwkZgbFLdMvQAH4M6Wzqw/exec':'https://script.google.com/macros/s/AKfycbw-y9CeJ9n7gwwqrr-3ENUi1iTegXMrq5HY2YLvKNvyCdvPU9WpsWmzTzLkOEEn0W-Z/exec';
+if(ENV_STAGING){ try{ const mk=()=>{ if(document.getElementById('envStg')) return; const d=document.createElement('div'); d.id='envStg'; d.setAttribute('role','note'); d.dir='rtl'; d.textContent='بيئة تجريبية (Staging): نسخة من البيانات للتجربة فقط. ما تحفظه هنا لا يصل إلى المنصة الفعلية، والإشعارات متوقفة.'; d.style.cssText='position:sticky;top:0;z-index:9999;background:#F8991D;color:#fff;font:700 13px/1.5 "Noto Sans Arabic",Tahoma,sans-serif;text-align:center;padding:6px 12px'; document.body.prepend(d); document.title='[Staging] '+document.title; }; if(document.body) mk(); else document.addEventListener('DOMContentLoaded',mk); }catch(e){} }
 // الكتابة في الخادم آمنة للتكرار (نفس المفتاح يُستبدل)، لذلك نعيد المحاولة تلقائيًا إذا تعثّر رجوع الرد من Google.
 // v46: الجلسة الموقّعة من الخادم (لا رقم سري على الجهاز)
 function sess_(){ try{ const t=S&&S.token; return t&&t.indexOf('\n')<0?t:''; }catch(e){ return ''; } }
