@@ -2762,9 +2762,9 @@ const TR_RX = [
 
 // ===== سجل التحديثات =====
 // لكل نقطة جمهور: all للجميع، admin للوحة التحكم، portal لبوابة الإدخال، أو صلاحية مثل dash.view
-const APP_VER='2.7.1';
+const APP_VER='2.7.2';
 const RELEASES=[
- {v:'2.7.1', date:'2026-12-26', t:{ar:'قراءة الرقم الوظيفي SAP',en:'SAP ID from the staff list'},
+ {v:'2.7.2', date:'2026-12-26', t:{ar:'قراءة الرقم الوظيفي SAP',en:'SAP ID from the staff list'},
   items:[
    {k:'imp',to:'admin',hl:1,ar:'رفع قائمة الموظفين يقرأ الآن عمود «SAP ID»، ليتمكن الصيدلي من تسجيل نفسه في USE Community Writer برقمه الوظيفي. أعد رفع ملف الموظفين مرة واحدة.',en:'The staff list upload now reads the “SAP ID” column, so pharmacists can sign in to USE Community Writer with their employee number. Re-upload the staff file once.'}
   ]},
@@ -4250,7 +4250,7 @@ const ACTIONS={
     return withLock_(async()=>{ await Store.put('hc','manual',{items,at:now_(),by:u.name}); await audit_(u,'','headcount','الأعضاء المضافون يدويًا: '+items.length); return {items}; }); },
   hcSave:(u,p)=>{ needPerm_(u,'set.hc'); const L=Array.isArray(p.people)?p.people:[]; if(!L.length) throw err('القائمة فارغة.'); if(L.length>6000) throw err('القائمة أكبر من الحد (6000 شخص).');
     const S_=(v,m)=>String(v==null?'':v).trim().slice(0,m); const roles=['pharm','sup','talent','am'], sts=['active','left','leave'];
-    const clean=L.map(x=>({emp:S_(x.emp,20),ar:S_(x.ar,80),en:S_(x.en,80),phone:S_(x.phone,16).replace(/\D/g,''),branch:S_(x.branch,10),group:S_(x.group,40),role:roles.indexOf(x.role)>=0?x.role:'pharm',
+    const clean=L.map(x=>({sap:S_(x.sap,20).replace(/\D/g,''),emp:S_(x.emp,20),ar:S_(x.ar,80),en:S_(x.en,80),phone:S_(x.phone,16).replace(/\D/g,''),branch:S_(x.branch,10),group:S_(x.group,40),role:roles.indexOf(x.role)>=0?x.role:'pharm',
       sup:S_(x.sup,80),alias:S_(x.alias,80),region:S_(x.region,60),am:S_(x.am,80),status:sts.indexOf(x.status)>=0?x.status:'active',join:S_(x.join,10)})).filter(x=>x.ar||x.en);
     return withLock_(async()=>{ const per=300, parts=Math.ceil(clean.length/per);
       for(let i=0;i<parts;i++) await Store.put('hc','p'+i,{items:clean.slice(i*per,(i+1)*per)});
