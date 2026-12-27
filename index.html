@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- v49: سياسة أمان الصفحة. لا تُرسل البيانات ولا تُحمَّل السكربتات إلا من الجهات المعروفة -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://*.googleapis.com https://www.gstatic.com https://cdnjs.cloudflare.com https://world.openfoodfacts.org https://world.openbeautyfacts.org; worker-src 'self' blob: https://cdnjs.cloudflare.com; frame-src 'self' blob: data:; media-src 'self' data: blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <base target="_top">
 <title>USE Badges Center</title>
 <link rel="manifest" href="manifest.json">
@@ -2762,8 +2764,12 @@ const TR_RX = [
 
 // ===== سجل التحديثات =====
 // لكل نقطة جمهور: all للجميع، admin للوحة التحكم، portal لبوابة الإدخال، أو صلاحية مثل dash.view
-const APP_VER='2.9';
+const APP_VER='2.9.2';
 const RELEASES=[
+ {v:'2.9.2', date:'2026-12-27', t:{ar:'حماية الصفحة من النصوص الخبيثة',en:'Page protection against malicious text'},
+  items:[
+   {k:'imp',to:'admin',ar:'سياسة أمان للصفحة: لا تُرسل البيانات ولا تُحمَّل السكربتات إلا من الجهات المعروفة، مع بصمة لكل مكتبة خارجية يرفض المتصفح أي نسخة معدّلة منها.',en:'A page security policy: data is sent and scripts load only from known sources, and every external library has a fingerprint so the browser rejects any altered copy.'}
+  ]},
  {v:'2.9', date:'2026-12-27', t:{ar:'لا ضياع للتعديلات عند العمل المتزامن',en:'No lost edits when working at the same time'},
   items:[
    {k:'imp',to:'all',hl:1,ar:'إذا عدّل شخصان الحالة نفسها في الوقت نفسه، لا يُمسح تعديل الأول بعد الآن: يُرفض حفظ الثاني مع رسالة توضّح ذلك، ثم يراجع البيانات المحدّثة ويعيد المحاولة.',en:'If two people edit the same case at the same time, the first edit is no longer overwritten: the second save is refused with a clear message, so they can review the updated data and try again.'}
@@ -3600,6 +3606,16 @@ if(ENV_STAGING){ try{ const mk=()=>{ if(document.getElementById('envStg')) retur
 function sess_(){ try{ const t=S&&S.token; return t&&t.indexOf('\n')<0?t:''; }catch(e){ return ''; } }
 function sessUid_(t){ try{ const p=String(t||'').split('.')[0].replace(/-/g,'+').replace(/_/g,'/'); return decodeURIComponent(escape(atob(p+'==='.slice((p.length+3)%4)))).split('|')[0]; }catch(e){ return ''; } }
 async function sessLogin_(u,p){ try{ return (await bk('login',{u,p},2)).sess; }catch(e){ const m=String(e&&e.message||''); const x=new Error(m==='auth'?errText('auth'):m==='locked'?errText('locked'):m); x.code=m==='auth'||m==='locked'?m:'login'; throw x; } }
+// v49: بصمة كل مكتبة خارجية؛ إن تغيّر ملفها على الموقع الخارجي يرفضه المتصفح
+const SRI={
+  'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js':'sha512-r22gChDnGvBylk90+2e/ycr3RVrDi8DIOkIGNhJlKfuyQM4tIRAI062MaV8sfjQKYVGjOBaZBOA87z+IhZE9DA==',
+  'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js':'sha512-XMVd28F1oH/O71fzwBnV7HucLxVwtxf26XV8P4wPk26EDxuGZ91N8bsOttmnomcCD3CS5ZMRL50H0GgOHvegtg==',
+  'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js':'sha512-qZvrmS2ekKPF2mSznTQsxqPgnpkI4DNTlrdUmTzrDgektczlKNRRhy5X5AAOnx5S09ydFYWWNSfcEqDTTHgtNA==',
+  'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js':'sha512-BNaRQnYJYiPSqHHDb58B0yaPfCu+Wgds8Gp/gU33kqBtgNS4tSPHuGibyoeqMV/TJlSKda6FXzoEyYGjTe+vXA==',
+  'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js':'sha512-dlPw+ytv/6JyepmelABrgeYgHI0O+frEwgfnPdXDTOIZz+eDgfW07QXG02/O8COfivBdGNINy+Vex+lYmJ5rxw==',
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'sha512-q+4liFwdPC/bNdhUpZx6aXDx/h77yEQtn4I1slHydcbZK34nLaR3cAeYSJshoxIOq3mjEf7xJE8YWIUHMn+oCQ=='
+};
+function sri_(el){ const h=SRI[el.src]; if(h){ el.integrity=h; el.crossOrigin='anonymous'; } return el; }
 async function bk(op,body,tries){
   tries=tries||(op==='ai'?2:4); let last;
   for(let i=0;i<tries;i++){
@@ -4944,7 +4960,7 @@ const WA=(()=>{
              pdf:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
              pdfw:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'};
   const loaded={};
-  function loadScript(src){ if(loaded[src]) return loaded[src]; loaded[src]=new Promise((res,rej)=>{ const s=document.createElement('script'); s.src=src; s.onload=()=>res(); s.onerror=()=>{ delete loaded[src]; rej(new Error('تعذر تحميل مكتبة لازمة للاستيراد. تحقق من الإنترنت.')); }; document.head.appendChild(s); }); return loaded[src]; }
+  function loadScript(src){ if(loaded[src]) return loaded[src]; loaded[src]=new Promise((res,rej)=>{ const s=document.createElement('script'); s.src=src; sri_(s); s.onload=()=>res(); s.onerror=()=>{ delete loaded[src]; rej(new Error('تعذر تحميل مكتبة لازمة للاستيراد. تحقق من الإنترنت.')); }; document.head.appendChild(s); }); return loaded[src]; }
   async function libs(){ await loadScript(LIB.jszip); await loadScript(LIB.pdf); if(window.pdfjsLib&&!pdfjsLib.GlobalWorkerOptions.workerSrc) pdfjsLib.GlobalWorkerOptions.workerSrc=LIB.pdfw; }
 
   /* ---------- chat text ---------- */
@@ -6058,7 +6074,7 @@ function updateIc(){
 
 /* ===== Headcount (قائمة الموظفين) + WhatsApp groups analysis ===== */
 const XLSX_URL='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
-function xlsxLib(){ if(window.XLSX) return Promise.resolve(window.XLSX); return new Promise((res,rej)=>{ const s=document.createElement('script'); s.src=XLSX_URL; s.onload=()=>res(window.XLSX); s.onerror=()=>rej(new Error('تعذر تحميل مكتبة Excel. تحقق من الاتصال بالإنترنت.')); document.head.appendChild(s); }); }
+function xlsxLib(){ if(window.XLSX) return Promise.resolve(window.XLSX); return new Promise((res,rej)=>{ const s=document.createElement('script'); s.src=XLSX_URL; sri_(s); s.onload=()=>res(window.XLSX); s.onerror=()=>rej(new Error('تعذر تحميل مكتبة Excel. تحقق من الاتصال بالإنترنت.')); document.head.appendChild(s); }); }
 const ROLE_AR=new Proxy({pharm:'صيدلي',sup:'مشرف',talent:'Talent',am:'مدير منطقة'},{get:(t,k)=>isEn()?({pharm:'Pharmacist',sup:'Supervisor',talent:'Talent',am:'Area Manager'}[k]||t[k]):t[k]});
 const latinD_=s=>String(s==null?'':s).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
 function phoneKey_(s){ let d=latinD_(s).replace(/\D/g,''); if(d.startsWith('00')) d=d.slice(2); if(d.length===10&&d.startsWith('05')) d='966'+d.slice(1); else if(d.length===9&&d.startsWith('5')) d='966'+d; return d.length>=8?d:''; }
@@ -6622,7 +6638,7 @@ async function anSave(){
 }
 /* ----- ملخصات الشهور المحفوظة ----- */
 const H2C_URL='https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', JSPDF_URL='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
-function libOnce_(url,test){ if(test()) return Promise.resolve(); return new Promise((res,rej)=>{ const s=document.createElement('script'); s.src=url; s.onload=()=>res(); s.onerror=()=>rej(new Error('تعذر تحميل مكتبة التصدير. تحقق من الاتصال بالإنترنت.')); document.head.appendChild(s); }); }
+function libOnce_(url,test){ if(test()) return Promise.resolve(); return new Promise((res,rej)=>{ const s=document.createElement('script'); s.src=url; sri_(s); s.onload=()=>res(); s.onerror=()=>rej(new Error('تعذر تحميل مكتبة التصدير. تحقق من الاتصال بالإنترنت.')); document.head.appendChild(s); }); }
 const monthAr_=id=>{ try{ return new Date(id+'-01T00:00:00').toLocaleDateString(isEn()?'en-US':'ar-EG-u-nu-latn',{month:'long',year:'numeric'}); }catch(e){ return id; } };
 function repHtml(doc,sn){
   const K=sn.kpi||{}; const tbl=(head,rows)=>'<table class="rs-t"><thead><tr>'+head.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table>';
